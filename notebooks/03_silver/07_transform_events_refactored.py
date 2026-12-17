@@ -2,6 +2,9 @@
 # MAGIC %md
 # MAGIC # 07 - Transform Events (Silver) - REFACTORED (IMMUTABLE LOG)
 
+
+# COMMAND ----------
+
 import json
 from datetime import date, datetime
 from dataclasses import dataclass

@@ -2,6 +2,9 @@
 # MAGIC %md
 # MAGIC # 05 - Transform Claims (Silver) - REFACTORED
 
+
+# COMMAND ----------
+
 import json
 from datetime import date, datetime
 from dataclasses import dataclass

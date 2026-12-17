@@ -5,6 +5,9 @@
 # MAGIC **Source:** `bronze.raw_accounts`
 # MAGIC **Target:** `silver.accounts` + `silver.QUARANTINE.accounts`
 
+
+# COMMAND ----------
+
 import json
 from datetime import date, datetime
 from dataclasses import dataclass

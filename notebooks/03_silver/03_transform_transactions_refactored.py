@@ -2,6 +2,9 @@
 # MAGIC %md
 # MAGIC # 03 - Transform Transactions (Silver) - REFACTORED (HIGH VOLUME)
 
+
+# COMMAND ----------
+
 import json
 from datetime import date, datetime
 from dataclasses import dataclass

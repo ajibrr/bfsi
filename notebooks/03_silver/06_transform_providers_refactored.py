@@ -2,6 +2,9 @@
 # MAGIC %md
 # MAGIC # 06 - Transform Providers (Silver) - REFACTORED (REFERENCE TABLE)
 
+
+# COMMAND ----------
+
 import json
 from datetime import date, datetime
 from dataclasses import dataclass
