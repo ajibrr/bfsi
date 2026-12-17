@@ -15,45 +15,8 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from pyspark.sql.functions import current_timestamp, col, count, sum, when, uuid
-
-    table_name="bfsi_catalog.gold.compliance_sar",
-    expected_records=100,  # Varies
-    sla_seconds=1800
-)
-
-try:
-    table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.compliance_sar").collect()[0]['cnt']
-    
-    df_high_value = spark.sql("""
-        SELECT * FROM bfsi_catalog.silver.transactions
-        WHERE amount > 10000
-          AND transaction_date >= date_add(current_date(), -30)
-    """)
-    
-    
-    sar_records = df_high_value \
-        .groupBy("customer_id") \
-        .agg(count("*").alias("transaction_count"), sum("amount").alias("total_amount")) \
-        .filter(col("transaction_count") >= 3) \
-        .withColumn("report_id", uuid()) \
-        .withColumn("sar_date", current_date()) \
-        .withColumn("sar_reason", lit("Structured Activity")) \
-        .withColumn("investigation_status", lit("New"))
-    
-    sar_count = sar_records.count()
-    
-    sar_records.write \
-        .mode("append") \
-        .format("delta") \
-        .option("mergeSchema", "true") \
-        .saveAsTable("bfsi_catalog.gold.compliance_sar")
-    
-    table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.compliance_sar").collect()[0]['cnt']
-    
-    
-except Exception as e:
-    raise
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 

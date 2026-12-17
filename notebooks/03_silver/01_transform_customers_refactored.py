@@ -32,6 +32,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import DateType, StringType, StructField, StructType
 
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 
@@ -139,6 +140,7 @@ def validate_critical_nulls(df: DataFrame, cols: list, config: SilverConfig) -> 
         }
 
         if nulls > 0:
+            pass
 
     return results
 
@@ -162,6 +164,7 @@ def validate_age(df: DataFrame, config: SilverConfig) -> dict:
     }
 
     if invalid > 0:
+        pass
 
     return result
 
@@ -182,6 +185,7 @@ def validate_kyc_status(df: DataFrame, config: SilverConfig) -> dict:
     }
 
     if invalid > 0:
+        pass
 
     return result
 
@@ -293,6 +297,7 @@ try:
             .option("txnAppId", "silver_quarantine_customers") \
             .saveAsTable(config.quarantine_table)
     else:
+        pass
 
 except Exception as e:
     raise

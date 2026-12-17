@@ -59,6 +59,7 @@ try:
 except Exception as e:
     raise
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 

@@ -35,6 +35,7 @@ try:
                 "optimization_recommendation": "Z-ORDER by customer_id"
             })
         except Exception as ex:
+            pass
     
     df_cost = spark.createDataFrame(metrics)
     df_cost = df_cost.withColumn("analysis_date", current_date())
@@ -51,6 +52,7 @@ try:
 except Exception as e:
     raise
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 
@@ -95,6 +97,7 @@ for table_name in gold_tables:
         })
         
     except Exception as e:
+        pass
 
 # COMMAND ----------
 

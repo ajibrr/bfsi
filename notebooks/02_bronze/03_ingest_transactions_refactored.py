@@ -25,6 +25,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import DateType, DecimalType, StringType, TimestampType, StructField, StructType
 
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 
@@ -123,6 +124,7 @@ def list_matching_files(base_path: str, pattern: str) -> list:
         matching = [f for f in all_files
                    if not f.name.startswith(("_", ".")) and pattern.replace("*", "") in f.name]
         if len(matching) > 1:
+            pass
         elif len(matching) == 0:
             raise FileNotFoundError(f"No files matching pattern: {pattern}")
         return matching

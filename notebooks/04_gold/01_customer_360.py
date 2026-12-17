@@ -30,6 +30,7 @@ from pyspark.sql.types import DecimalType, IntegerType, StringType
 from pyspark.sql.functions import current_timestamp, col, sum, avg, count, max, lit
 
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 

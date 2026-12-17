@@ -12,6 +12,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 @dataclass
 class SilverConfig:
@@ -56,6 +57,7 @@ def deduplicate(df: DataFrame, key: str) -> DataFrame:
     df_dedup = df.dropDuplicates([key])
     total_after = df_dedup.count()
     if total_after < total_before:
+        pass
     return df_dedup
 
 deduped_df = deduplicate(cleaned_df, "account_id")
@@ -152,6 +154,7 @@ try:
             .option("txnAppId", "silver_quarantine_accounts") \
             .saveAsTable(config.quarantine_table)
     else:
+        pass
 
 except Exception as e:
     raise

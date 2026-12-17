@@ -28,6 +28,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import DateType, StringType, StructField, StructType
 
 spark = SparkSession.builder.getOrCreate()
+spark.sql("USE CATALOG bfsi_catalog")
 
 # COMMAND ----------
 
@@ -160,6 +161,7 @@ def list_matching_files(base_path: str, pattern: str) -> list:
         elif len(matching) == 0:
             raise FileNotFoundError(f"No files matching pattern: {pattern}")
         else:
+            pass
 
         return matching
     except Exception as e:
@@ -246,6 +248,7 @@ def validate_schema(df: DataFrame) -> dict:
         results['valid'] = False
 
     if results['extra_columns']:
+        pass
 
     return results
 
