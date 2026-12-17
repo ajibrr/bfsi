@@ -24,7 +24,7 @@ class SilverConfig:
 
     def __post_init__(self):
         if self.valid_types is None:
-            self.valid_types = ['Hospital', 'Clinic', 'Laboratory', 'Pharmacy']
+            self.valid_types = ['Hospital', 'Clinic', 'Lab', 'Pharmacy', 'Auto Repair']
         if self.valid_ratings is None:
             self.valid_ratings = ['Low', 'Medium', 'High', 'Critical']
 
@@ -38,7 +38,7 @@ row_count = df.count()
 cleaned_df = df \
     .withColumn("provider_name", F.trim(F.col("provider_name"))) \
     .withColumn("provider_type", F.trim(F.col("provider_type"))) \
-    .withColumn("risk_rating", F.trim(F.col("risk_rating")))
+    .withColumn("risk_rating", F.trim(F.regexp_replace(F.col("risk_rating"), "[^A-Za-z]", "")))
 
 # Deduplicate
 deduped_df = cleaned_df.dropDuplicates(["provider_id"])

@@ -58,11 +58,12 @@ config = BronzeConfig(
 
 EVENT_SCHEMA = StructType([
     StructField("event_id", StringType(), False),
-    StructField("entity_id", StringType(), False),
-    StructField("entity_type", StringType(), False),
     StructField("event_type", StringType(), False),
+    StructField("entity_type", StringType(), False),
+    StructField("entity_id", StringType(), False),
     StructField("event_timestamp", TimestampType(), False),
-    StructField("event_details", StringType(), True),
+    StructField("user_id", StringType(), True),
+    StructField("action", StringType(), True),
 ])
 
 # COMMAND ----------

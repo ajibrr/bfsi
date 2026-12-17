@@ -64,7 +64,9 @@ CLAIM_SCHEMA = StructType([
     StructField("claim_date", DateType(), False),
     StructField("submission_date", DateType(), False),
     StructField("status", StringType(), False),
+    StructField("claim_type", StringType(), True),
     StructField("provider_id", StringType(), True),
+    StructField("fraud_flag", StringType(), True),
 ])
 
 # COMMAND ----------

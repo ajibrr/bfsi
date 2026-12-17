@@ -60,8 +60,10 @@ PROVIDER_SCHEMA = StructType([
     StructField("provider_id", StringType(), False),
     StructField("provider_name", StringType(), False),
     StructField("provider_type", StringType(), False),
+    StructField("location", StringType(), True),
+    StructField("city", StringType(), True),
+    StructField("country", StringType(), True),
     StructField("risk_rating", StringType(), False),
-    StructField("contact_email", StringType(), True),
 ])
 
 # COMMAND ----------
