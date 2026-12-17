@@ -23,7 +23,7 @@ class SilverConfig:
 
     def __post_init__(self):
         if self.valid_statuses is None:
-            self.valid_statuses = ['Submitted', 'Approved', 'Rejected', 'Pending']
+            self.valid_statuses = ['Open', 'Closed', 'Pending', 'Approved', 'Rejected', 'Denied']
 
 config = SilverConfig()
 

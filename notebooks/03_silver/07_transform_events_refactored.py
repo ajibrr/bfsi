@@ -24,7 +24,7 @@ class SilverConfig:
 
     def __post_init__(self):
         if self.valid_event_types is None:
-            self.valid_event_types = ['CREATE', 'UPDATE', 'DELETE', 'VIEW', 'EXPORT']
+            self.valid_event_types = ['Create', 'Update', 'Delete', 'Read', 'Flag']
         if self.valid_entity_types is None:
             self.valid_entity_types = ['customer', 'account', 'transaction', 'policy', 'claim']
 
