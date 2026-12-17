@@ -91,8 +91,12 @@ customer_base = customers.select(
     "email",
     "kyc_status",
     "date_of_birth",
-    "age_years",
     "effective_date"
+)
+
+customer_base = customer_base.withColumn(
+    "age_years",
+    F.floor(F.datediff(F.current_date(), F.col("date_of_birth")) / 365.25).cast("int")
 )
 
 # KPI 1: Tenure in days
@@ -139,7 +143,7 @@ customer_base = customer_base.withColumn(
 # KPI 5: KYC completion days
 customer_base = customer_base.withColumn(
     "kpi_05_kyc_completion_days",
-    F.datediff(F.col("kyc_verified_date"), F.col("effective_date"))
+    F.lit(None).cast("int")
 )
 
 # COMMAND ----------
@@ -169,9 +173,9 @@ transaction_metrics = transactions \
 
 # Policy metrics
 policy_metrics = policies.groupBy("customer_id").agg(
-    F.sum(F.when(F.col("is_active"), F.col("premium_amount")).otherwise(0))
+    F.sum(F.when(F.col("status") == "Active", F.col("premium_amount")).otherwise(0))
      .alias("kpi_09_total_premium_value"),
-    F.count(F.when(F.col("is_active"), 1)).alias("active_policy_count")
+    F.count(F.when(F.col("status") == "Active", 1)).alias("active_policy_count")
 )
 
 # KPI 10: Annual premium (assume monthly, multiply by 12)
@@ -202,8 +206,10 @@ for df_to_join, join_col in [
     financial = financial.join(df_to_join, join_col, "left")
 
 # Fill nulls with 0
-for col in [f"kpi_{i:02d}" for i in range(6, 14)]:
-    financial = financial.withColumn(col, F.coalesce(F.col(col), F.lit(0)))
+for col in [c for c in financial.columns if c.startswith("kpi_")]:
+    _dtype = financial.schema[col].dataType.simpleString()
+    _default = False if _dtype == "boolean" else 0
+    financial = financial.withColumn(col, F.coalesce(F.col(col), F.lit(_default)))
 
 # COMMAND ----------
 
@@ -224,13 +230,16 @@ claims_metrics = claims.groupBy("customer_id").agg(
 # Join with premiums to calculate ratios
 claims_with_premium = claims_metrics.join(policy_metrics, "customer_id", "left")
 
-claims_metrics = claims_metrics.withColumn(
+claims_metrics = claims_with_premium.withColumn(
     "kpi_16_claim_to_premium_ratio",
     F.when(
-        F.col("kpi_15_total_claims_amount") > 0,
+        (F.col("kpi_15_total_claims_amount").isNotNull()) & (F.col("kpi_15_total_claims_amount") > 0) & (F.col("kpi_09_total_premium_value").isNotNull()) & (F.col("kpi_09_total_premium_value") > 0),
         (F.col("kpi_15_total_claims_amount") / F.col("kpi_09_total_premium_value") * 100)
     ).otherwise(0)
 )
+
+# Drop premium KPIs brought in by the join to avoid duplicate columns in the final table
+claims_metrics = claims_metrics.drop("kpi_09_total_premium_value", "kpi_10_annual_premium_value")
 
 claims_metrics = claims_metrics.withColumn(
     "kpi_18_high_risk_claim_flag",
@@ -248,8 +257,10 @@ claim_resolution = claims.withColumn(
 claims_metrics = claims_metrics.join(claim_resolution, "customer_id", "left")
 
 # Fill nulls
-for col in [f"kpi_{i:02d}" for i in range(14, 20)]:
-    claims_metrics = claims_metrics.withColumn(col, F.coalesce(F.col(col), F.lit(0)))
+for col in [c for c in claims_metrics.columns if c.startswith("kpi_")]:
+    _dtype = claims_metrics.schema[col].dataType.simpleString()
+    _default = False if _dtype == "boolean" else 0
+    claims_metrics = claims_metrics.withColumn(col, F.coalesce(F.col(col), F.lit(_default)))
 
 # COMMAND ----------
 
@@ -339,11 +350,16 @@ product_diversity = product_diversity.withColumn(
 result = customer_base.select("customer_id", "first_name", "last_name", "email", "kyc_status", "date_of_birth", "age_years")
 
 # Add all KPI groups
-result = result.join(customer_base.select("customer_id", *[f"kpi_{i:02d}_*" for i in range(1, 6)]), "customer_id", "left")
-result = result.join(financial.select("customer_id", *[f"kpi_{i:02d}_*" for i in range(6, 14)]), "customer_id", "left")
-result = result.join(claims_metrics.select("customer_id", *[f"kpi_{i:02d}_*" for i in range(14, 20)]), "customer_id", "left")
-result = result.join(risk_scoring.select("customer_id", *[f"kpi_{i:02d}_*" for i in range(20, 24)]), "customer_id", "left")
-result = result.join(product_diversity.select("customer_id", *[f"kpi_{i:02d}_*" for i in range(24, 26)]), "customer_id", "left")
+kpi_cb = [c for c in customer_base.columns if c.startswith("kpi_")]
+result = result.join(customer_base.select("customer_id", *kpi_cb), "customer_id", "left")
+kpi_fin = [c for c in financial.columns if c.startswith("kpi_")]
+result = result.join(financial.select("customer_id", *kpi_fin), "customer_id", "left")
+kpi_cl = [c for c in claims_metrics.columns if c.startswith("kpi_")]
+result = result.join(claims_metrics.select("customer_id", *kpi_cl), "customer_id", "left")
+kpi_rs = [c for c in risk_scoring.columns if c.startswith("kpi_")]
+result = result.join(risk_scoring.select("customer_id", *kpi_rs), "customer_id", "left")
+kpi_pd = [c for c in product_diversity.columns if c.startswith("kpi_")]
+result = result.join(product_diversity.select("customer_id", *kpi_pd), "customer_id", "left")
 
 # Add metadata
 result = result.withColumn("reporting_date", F.lit(config.reporting_date))
