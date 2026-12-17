@@ -15,7 +15,7 @@ spark.sql("USE CATALOG bfsi_catalog")
 class SilverConfig:
     bronze_table: str = "bronze.raw_events"
     target_table: str = "silver.events"
-    quarantine_table: str = "silver.QUARANTINE.events"
+    quarantine_table: str = "quarantine.events"
     valid_event_types: list = None
     valid_entity_types: list = None
 
@@ -71,7 +71,7 @@ valid_count = valid_df.count()
 try:
     schema_name = config.target_table.split(".")[0]
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}.QUARANTINE")
+    spark.sql("CREATE SCHEMA IF NOT EXISTS quarantine")
 
     # APPEND mode for immutable log (not OVERWRITE)
     valid_df.write \
@@ -79,7 +79,6 @@ try:
         .mode("append") \
         .partitionBy("load_date") \
         .option("mergeSchema", "true") \
-        .option("txnAppId", "silver_transform_events") \
         .saveAsTable(config.target_table)
 
     if quarantine_count > 0:
@@ -88,7 +87,6 @@ try:
             .mode("append") \
             .partitionBy("load_date") \
             .option("mergeSchema", "true") \
-            .option("txnAppId", "silver_quarantine_events") \
             .saveAsTable(config.quarantine_table)
 
 except Exception as e:

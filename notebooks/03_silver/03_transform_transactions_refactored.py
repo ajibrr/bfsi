@@ -15,7 +15,7 @@ spark.sql("USE CATALOG bfsi_catalog")
 class SilverConfig:
     bronze_table: str = "bronze.raw_transactions"
     target_table: str = "silver.transactions"
-    quarantine_table: str = "silver.QUARANTINE.transactions"
+    quarantine_table: str = "quarantine.transactions"
     valid_types: list = None
     coalesce_partitions: int = 100
 
@@ -88,7 +88,7 @@ valid_count = valid_df.count()
 try:
     schema_name = config.target_table.split(".")[0]
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}.QUARANTINE")
+    spark.sql("CREATE SCHEMA IF NOT EXISTS quarantine")
 
     # Coalesce for performance
     valid_optimized = valid_df.coalesce(config.coalesce_partitions)
@@ -98,7 +98,6 @@ try:
         .mode("overwrite") \
         .partitionBy("transaction_date") \
         .option("mergeSchema", "true") \
-        .option("txnAppId", "silver_transform_transactions") \
         .saveAsTable(config.target_table)
 
     if quarantine_count > 0:
@@ -107,7 +106,6 @@ try:
             .mode("append") \
             .partitionBy("load_date") \
             .option("mergeSchema", "true") \
-            .option("txnAppId", "silver_quarantine_transactions") \
             .saveAsTable(config.quarantine_table)
 
 except Exception as e:

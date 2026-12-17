@@ -135,7 +135,6 @@ try:
         .mode("append") \
         .partitionBy("load_date") \
         .option("mergeSchema", "true") \
-        .option("txnAppId", "bronze_ingest_events") \
         .saveAsTable(config.target_table)
 except Exception as e:
     raise

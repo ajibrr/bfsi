@@ -45,7 +45,7 @@ spark.sql("USE CATALOG bfsi_catalog")
 class SilverConfig:
     bronze_table: str = "bronze.raw_customers"
     target_table: str = "silver.customers"
-    quarantine_table: str = "silver.QUARANTINE.customers"
+    quarantine_table: str = "quarantine.customers"
     write_mode: str = "overwrite"  # Silver is current state
 
     # Validation thresholds
@@ -276,7 +276,7 @@ valid_count = valid_df.count()
 try:
     schema_name = config.target_table.split(".")[0]
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}.QUARANTINE")
+    spark.sql("CREATE SCHEMA IF NOT EXISTS quarantine")
 
     # Write valid records
     valid_df.write \
@@ -284,7 +284,6 @@ try:
         .mode(config.write_mode) \
         .partitionBy("load_date") \
         .option("mergeSchema", "true") \
-        .option("txnAppId", "silver_transform_customers") \
         .saveAsTable(config.target_table)
 
     # Write quarantine records
@@ -294,7 +293,6 @@ try:
             .mode("append") \
             .partitionBy("load_date") \
             .option("mergeSchema", "true") \
-            .option("txnAppId", "silver_quarantine_customers") \
             .saveAsTable(config.quarantine_table)
     else:
         pass

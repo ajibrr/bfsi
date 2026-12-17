@@ -274,7 +274,6 @@ try:
         .mode(config.write_mode) \
         .partitionBy("load_date") \
         .option("mergeSchema", "true") \
-        .option("txnAppId", "bronze_ingest_customers") \
         .saveAsTable(config.target_table)
 
 except Exception as e:

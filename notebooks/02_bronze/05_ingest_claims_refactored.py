@@ -104,6 +104,23 @@ def list_matching_files(base_path: str, pattern: str) -> list:
 
 # COMMAND ----------
 
+def detect_format(path: str, explicit: str) -> str:
+    if explicit in ("csv", "json", "parquet"):
+        return explicit
+    try:
+        files = dbutils.fs.ls(path)
+    except:
+        raise FileNotFoundError(f"Source path not found: {path}")
+    data_files = [f for f in files if not f.name.startswith(("_", "."))]
+    formats = {}
+    for suffix, fmt in ((".csv", "csv"), (".json", "json"), (".parquet", "parquet")):
+        count = sum(1 for f in data_files if f.name.lower().endswith(suffix))
+        if count > 0:
+            formats[fmt] = count
+    if len(formats) != 1:
+        raise ValueError(f"Cannot determine format: {formats}")
+    return list(formats.keys())[0]
+
 resolved_format = detect_format(config.source_path, config.source_format)
 file_pattern = config.get_file_pattern()
 
@@ -136,7 +153,6 @@ try:
         .mode(config.write_mode) \
         .partitionBy("load_date") \
         .option("mergeSchema", "true") \
-        .option("txnAppId", "bronze_ingest_claims") \
         .saveAsTable(config.target_table)
 except Exception as e:
     raise
