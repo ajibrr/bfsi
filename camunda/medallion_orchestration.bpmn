@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.0.0">
+  <bpmn:process id="medallion_architecture_flow" name="BFSI Medallion Architecture Orchestration" isExecutable="true">
+
+    <!-- START EVENT -->
+    <bpmn:startEvent id="start_pipeline" name="Daily Pipeline Start">
+      <bpmn:outgoing>flow_to_bronze_parallel</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- BRONZE LAYER PARALLEL GATEWAY -->
+    <bpmn:parallelGateway id="bronze_parallel_start" name="Start Bronze Ingestion (Parallel)">
+      <bpmn:incoming>flow_to_bronze_parallel</bpmn:incoming>
+      <bpmn:outgoing>flow_to_customers_bronze</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_accounts_bronze</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_transactions_bronze</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_policies_bronze</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_claims_bronze</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_providers_bronze</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_events_bronze</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- BRONZE TASKS -->
+    <bpmn:serviceTask id="ingest_customers" name="01. Ingest Customers" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_customers_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_customers_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="ingest_accounts" name="02. Ingest Accounts" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_accounts_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_accounts_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="ingest_transactions" name="03. Ingest Transactions" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_transactions_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_transactions_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="ingest_policies" name="04. Ingest Policies" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_policies_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_policies_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="ingest_claims" name="05. Ingest Claims" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_claims_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_claims_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="ingest_providers" name="06. Ingest Providers" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_providers_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_providers_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="ingest_events" name="07. Ingest Events" camunda:type="external" camunda:topic="bronze_ingest">
+      <bpmn:incoming>flow_to_events_bronze</bpmn:incoming>
+      <bpmn:outgoing>flow_events_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- BRONZE SYNCHRONIZATION -->
+    <bpmn:parallelGateway id="bronze_parallel_sync" name="Wait for All Bronze Complete">
+      <bpmn:incoming>flow_customers_complete</bpmn:incoming>
+      <bpmn:incoming>flow_accounts_complete</bpmn:incoming>
+      <bpmn:incoming>flow_transactions_complete</bpmn:incoming>
+      <bpmn:incoming>flow_policies_complete</bpmn:incoming>
+      <bpmn:incoming>flow_claims_complete</bpmn:incoming>
+      <bpmn:incoming>flow_providers_complete</bpmn:incoming>
+      <bpmn:incoming>flow_events_complete</bpmn:incoming>
+      <bpmn:outgoing>flow_to_silver_parallel</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- SILVER LAYER PARALLEL GATEWAY -->
+    <bpmn:parallelGateway id="silver_parallel_start" name="Start Silver Transformation (Parallel)">
+      <bpmn:incoming>flow_to_silver_parallel</bpmn:incoming>
+      <bpmn:outgoing>flow_to_customers_silver</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_accounts_silver</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_transactions_silver</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_policies_silver</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_claims_silver</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_providers_silver</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_events_silver</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- SILVER TASKS WITH VALIDATION -->
+    <bpmn:serviceTask id="transform_customers" name="Transform Customers (SCD Type 2)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_customers_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_customers_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="transform_accounts" name="Transform Accounts (Validate)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_accounts_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_accounts_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="transform_transactions" name="Transform Transactions (Coalesce)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_transactions_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_transactions_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="transform_policies" name="Transform Policies (Compute KPIs)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_policies_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_policies_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="transform_claims" name="Transform Claims (JOIN Policies)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_claims_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_claims_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="transform_providers" name="Transform Providers (Reference)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_providers_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_providers_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="transform_events" name="Transform Events (Append Log)" camunda:type="external" camunda:topic="silver_transform">
+      <bpmn:incoming>flow_to_events_silver</bpmn:incoming>
+      <bpmn:outgoing>flow_events_silver_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- SILVER SYNCHRONIZATION -->
+    <bpmn:parallelGateway id="silver_parallel_sync" name="Wait for All Silver Complete">
+      <bpmn:incoming>flow_customers_silver_complete</bpmn:incoming>
+      <bpmn:incoming>flow_accounts_silver_complete</bpmn:incoming>
+      <bpmn:incoming>flow_transactions_silver_complete</bpmn:incoming>
+      <bpmn:incoming>flow_policies_silver_complete</bpmn:incoming>
+      <bpmn:incoming>flow_claims_silver_complete</bpmn:incoming>
+      <bpmn:incoming>flow_providers_silver_complete</bpmn:incoming>
+      <bpmn:incoming>flow_events_silver_complete</bpmn:incoming>
+      <bpmn:outgoing>flow_to_gold_parallel</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- GOLD LAYER PARALLEL GATEWAY -->
+    <bpmn:parallelGateway id="gold_parallel_start" name="Start Gold Analytics (Parallel)">
+      <bpmn:incoming>flow_to_gold_parallel</bpmn:incoming>
+      <bpmn:outgoing>flow_to_customer360</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_account_health</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_policy_analytics</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_fraud_detection</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_claims_analytics</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_compliance</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_segmentation</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- GOLD LAYER ANALYTICS TASKS -->
+    <bpmn:serviceTask id="generate_customer360" name="Customer 360 Master (25 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_customer360</bpmn:incoming>
+      <bpmn:outgoing>flow_customer360_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="generate_account_health" name="Account Health (15 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_account_health</bpmn:incoming>
+      <bpmn:outgoing>flow_account_health_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="generate_policy_analytics" name="Policy Analytics (18 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_policy_analytics</bpmn:incoming>
+      <bpmn:outgoing>flow_policy_analytics_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="generate_fraud_detection" name="Fraud Detection (16 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_fraud_detection</bpmn:incoming>
+      <bpmn:outgoing>flow_fraud_detection_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="generate_claims_analytics" name="Claims Analysis (12 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_claims_analytics</bpmn:incoming>
+      <bpmn:outgoing>flow_claims_analytics_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="generate_compliance" name="Compliance (15 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_compliance</bpmn:incoming>
+      <bpmn:outgoing>flow_compliance_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="generate_segmentation" name="Segmentation (20 KPIs)" camunda:type="external" camunda:topic="gold_analytics">
+      <bpmn:incoming>flow_to_segmentation</bpmn:incoming>
+      <bpmn:outgoing>flow_segmentation_complete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- GOLD SYNCHRONIZATION -->
+    <bpmn:parallelGateway id="gold_parallel_sync" name="Wait for All Gold Complete">
+      <bpmn:incoming>flow_customer360_complete</bpmn:incoming>
+      <bpmn:incoming>flow_account_health_complete</bpmn:incoming>
+      <bpmn:incoming>flow_policy_analytics_complete</bpmn:incoming>
+      <bpmn:incoming>flow_fraud_detection_complete</bpmn:incoming>
+      <bpmn:incoming>flow_claims_analytics_complete</bpmn:incoming>
+      <bpmn:incoming>flow_compliance_complete</bpmn:incoming>
+      <bpmn:incoming>flow_segmentation_complete</bpmn:incoming>
+      <bpmn:outgoing>flow_to_dashboard</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- FINAL TASKS -->
+    <bpmn:serviceTask id="generate_dashboard" name="Generate Executive Dashboard" camunda:type="external" camunda:topic="dashboard">
+      <bpmn:incoming>flow_to_dashboard</bpmn:incoming>
+      <bpmn:outgoing>flow_to_audit</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="audit_logging" name="Log Audit Trail &amp; Quality Metrics" camunda:type="external" camunda:topic="audit">
+      <bpmn:incoming>flow_to_audit</bpmn:incoming>
+      <bpmn:outgoing>flow_to_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- END EVENT -->
+    <bpmn:endEvent id="end_pipeline" name="Pipeline Complete">
+      <bpmn:incoming>flow_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- SEQUENCE FLOWS -->
+    <bpmn:sequenceFlow id="flow_to_bronze_parallel" sourceRef="start_pipeline" targetRef="bronze_parallel_start" />
+    <bpmn:sequenceFlow id="flow_to_customers_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_customers" />
+    <bpmn:sequenceFlow id="flow_to_accounts_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_accounts" />
+    <bpmn:sequenceFlow id="flow_to_transactions_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_transactions" />
+    <bpmn:sequenceFlow id="flow_to_policies_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_policies" />
+    <bpmn:sequenceFlow id="flow_to_claims_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_claims" />
+    <bpmn:sequenceFlow id="flow_to_providers_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_providers" />
+    <bpmn:sequenceFlow id="flow_to_events_bronze" sourceRef="bronze_parallel_start" targetRef="ingest_events" />
+    <bpmn:sequenceFlow id="flow_customers_complete" sourceRef="ingest_customers" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_accounts_complete" sourceRef="ingest_accounts" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_transactions_complete" sourceRef="ingest_transactions" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_policies_complete" sourceRef="ingest_policies" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_claims_complete" sourceRef="ingest_claims" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_providers_complete" sourceRef="ingest_providers" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_events_complete" sourceRef="ingest_events" targetRef="bronze_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_to_silver_parallel" sourceRef="bronze_parallel_sync" targetRef="silver_parallel_start" />
+    <bpmn:sequenceFlow id="flow_to_customers_silver" sourceRef="silver_parallel_start" targetRef="transform_customers" />
+    <bpmn:sequenceFlow id="flow_to_accounts_silver" sourceRef="silver_parallel_start" targetRef="transform_accounts" />
+    <bpmn:sequenceFlow id="flow_to_transactions_silver" sourceRef="silver_parallel_start" targetRef="transform_transactions" />
+    <bpmn:sequenceFlow id="flow_to_policies_silver" sourceRef="silver_parallel_start" targetRef="transform_policies" />
+    <bpmn:sequenceFlow id="flow_to_claims_silver" sourceRef="silver_parallel_start" targetRef="transform_claims" />
+    <bpmn:sequenceFlow id="flow_to_providers_silver" sourceRef="silver_parallel_start" targetRef="transform_providers" />
+    <bpmn:sequenceFlow id="flow_to_events_silver" sourceRef="silver_parallel_start" targetRef="transform_events" />
+    <bpmn:sequenceFlow id="flow_customers_silver_complete" sourceRef="transform_customers" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_accounts_silver_complete" sourceRef="transform_accounts" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_transactions_silver_complete" sourceRef="transform_transactions" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_policies_silver_complete" sourceRef="transform_policies" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_claims_silver_complete" sourceRef="transform_claims" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_providers_silver_complete" sourceRef="transform_providers" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_events_silver_complete" sourceRef="transform_events" targetRef="silver_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_to_gold_parallel" sourceRef="silver_parallel_sync" targetRef="gold_parallel_start" />
+    <bpmn:sequenceFlow id="flow_to_customer360" sourceRef="gold_parallel_start" targetRef="generate_customer360" />
+    <bpmn:sequenceFlow id="flow_to_account_health" sourceRef="gold_parallel_start" targetRef="generate_account_health" />
+    <bpmn:sequenceFlow id="flow_to_policy_analytics" sourceRef="gold_parallel_start" targetRef="generate_policy_analytics" />
+    <bpmn:sequenceFlow id="flow_to_fraud_detection" sourceRef="gold_parallel_start" targetRef="generate_fraud_detection" />
+    <bpmn:sequenceFlow id="flow_to_claims_analytics" sourceRef="gold_parallel_start" targetRef="generate_claims_analytics" />
+    <bpmn:sequenceFlow id="flow_to_compliance" sourceRef="gold_parallel_start" targetRef="generate_compliance" />
+    <bpmn:sequenceFlow id="flow_to_segmentation" sourceRef="gold_parallel_start" targetRef="generate_segmentation" />
+    <bpmn:sequenceFlow id="flow_customer360_complete" sourceRef="generate_customer360" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_account_health_complete" sourceRef="generate_account_health" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_policy_analytics_complete" sourceRef="generate_policy_analytics" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_fraud_detection_complete" sourceRef="generate_fraud_detection" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_claims_analytics_complete" sourceRef="generate_claims_analytics" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_compliance_complete" sourceRef="generate_compliance" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_segmentation_complete" sourceRef="generate_segmentation" targetRef="gold_parallel_sync" />
+    <bpmn:sequenceFlow id="flow_to_dashboard" sourceRef="gold_parallel_sync" targetRef="generate_dashboard" />
+    <bpmn:sequenceFlow id="flow_to_audit" sourceRef="generate_dashboard" targetRef="audit_logging" />
+    <bpmn:sequenceFlow id="flow_to_end" sourceRef="audit_logging" targetRef="end_pipeline" />
+  </bpmn:process>
+</bpmn:definitions>

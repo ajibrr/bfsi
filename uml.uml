@@ -1,0 +1,1307 @@
+@startuml BFSI_Medallion_Architecture_Flow
+!define DIRECTION top to bottom
+!define ARROWCOLOR #333333
+
+skinparam backgroundColor #FFFFFF
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #333333
+skinparam arrowColor #333333
+skinparam padding 50
+skinparam linetype ortho
+skinparam ranksep 150
+skinparam nodesep 100
+
+title BFSI Medallion Architecture - Complete Data Flow
+subtitle Bronze Layer → Silver Layer → Gold Layer → Outputs
+
+' ============================================================================
+' BRONZE LAYER - RAW INGESTION WITH METHODS
+' ============================================================================
+
+package "BRONZE LAYER - Raw Data Ingestion" {
+    
+    class BronzeCustomers {
+
+        ====== STEPS ======
+        1. Read CSV from /data/raw/customers/
+        2. Detect format (CSV/JSON/Parquet)
+        3. Apply schema (explicit type casting)
+        4. Add metadata columns (load_timestamp, load_date)
+        5. Validate: critical columns not null
+        6. Validate: age >= 18 years
+        7. Remove duplicates (keep latest by load_timestamp)
+        8. Write to bronze.raw_customers (APPEND mode)
+        9. Log to audit.ingestion_audit table
+    }
+    
+    class BronzeAccounts {
+        ====== DATA COLUMNS ======
+        account_id (PK)
+        customer_id (FK)
+        account_type
+        account_number
+        balance DECIMAL(15,2)
+        currency
+        opened_date
+        status
+        load_timestamp
+        load_date
+        
+        ====== METHODS ======
+        + read_source(): DataFrame
+        + validate_balance(): ValidationResult
+        + validate_account_type(): ValidationResult
+        + check_fk_reference(): ValidationResult
+        + deduplicate(): DataFrame
+        + log_summary(): void
+        
+        ====== STEPS ======
+        1. Read CSV from /data/raw/accounts/
+        2. Apply schema with DECIMAL type for balance
+        3. Add metadata (load_timestamp, load_date)
+        4. Validate: account_id not null & unique
+        5. Validate: customer_id not null (FK check)
+        6. Validate: balance >= 0
+        7. Validate: account_type in [Checking, Savings, Money Market]
+        8. Validate: status in [Active, Inactive, Closed]
+        9. Validate: opened_date <= TODAY
+        10. Remove duplicates (keep latest)
+        11. Write to bronze.raw_accounts (APPEND)
+        12. Log summary with record count & warnings
+    }
+    
+    class BronzeTransactions {
+        ====== DATA COLUMNS (HIGH VOLUME) ======
+        transaction_id (PK)
+        account_id (FK)
+        customer_id (FK)
+        transaction_type
+        amount DECIMAL(15,2)
+        transaction_date TIMESTAMP
+        merchant_name
+        merchant_category
+        merchant_location
+        description
+        load_timestamp
+        load_date
+        
+        ====== METHODS ======
+        + read_source_chunked(): DataFrame
+        + coalesce(partitions: Int): DataFrame
+        + validate_amount(): ValidationResult
+        + check_fk_references(): ValidationResult
+        + handle_duplicates(): ValidationResult
+        + deduplicate(): DataFrame
+        + log_performance_metrics(): void
+        
+        ====== STEPS ======
+        1. Read CSV from /data/raw/transactions/
+        2. Handle HIGH VOLUME - use streaming if needed
+        3. Apply schema with TIMESTAMP type
+        4. Add metadata columns
+        5. Validate: transaction_id not null & unique
+        6. Validate: amount > 0
+        7. Validate: account_id exists (FK)
+        8. Validate: customer_id exists (FK)
+        9. Validate: transaction_type in [Debit, Credit]
+        10. Validate: transaction_date not in future
+        11. Flag duplicate transaction_ids (log but keep all)
+        12. Remove duplicates (keep latest by load_timestamp)
+        13. Coalesce to optimize partitions
+        14. Write to bronze.raw_transactions (APPEND)
+        15. Log performance metrics (record count, date range, duplicates)
+    }
+    
+    class BronzePolicies {
+        ====== DATA COLUMNS ======
+        policy_id (PK)
+        customer_id (FK)
+        policy_type
+        policy_number
+        premium_amount DECIMAL(15,2)
+        start_date DATE
+        end_date DATE (nullable)
+        status
+        load_timestamp
+        load_date
+        
+        ====== METHODS ======
+        + read_source(): DataFrame
+        + validate_premium(): ValidationResult
+        + validate_date_logic(): ValidationResult
+        + validate_policy_type(): ValidationResult
+        + deduplicate(): DataFrame
+        + log_status_breakdown(): void
+        
+        ====== STEPS ======
+        1. Read CSV from /data/raw/policies/
+        2. Apply schema with DATE type
+        3. Add metadata columns
+        4. Validate: policy_id not null & unique
+        5. Validate: customer_id not null (FK)
+        6. Validate: premium_amount > 0
+        7. Validate: start_date not in future
+        8. Validate: end_date >= start_date (or NULL)
+        9. Validate: policy_type in [Life, Health, Auto, Home]
+        10. Validate: status in [Active, Inactive, Lapsed]
+        11. Handle inactive/closed policies
+        12. Remove duplicates (keep latest)
+        13. Write to bronze.raw_policies (APPEND)
+        14. Log status breakdown (Active/Inactive/Lapsed counts)
+    }
+    
+    class BronzeClaims {
+        ====== DATA COLUMNS ======
+        claim_id (PK)
+        policy_id (FK)
+        customer_id (FK)
+        claim_amount DECIMAL(15,2)
+        claim_date DATE
+        submission_date DATE
+        claim_status
+        claim_type (nullable)
+        provider_id (FK, nullable)
+        load_timestamp
+        load_date
+        
+        ====== METHODS ======
+        + read_source(): DataFrame
+        + validate_amount(): ValidationResult
+        + validate_date_sequence(): ValidationResult
+        + validate_status(): ValidationResult
+        + deduplicate(): DataFrame
+        + log_claim_breakdown(): void
+        
+        ====== STEPS ======
+        1. Read CSV from /data/raw/claims/
+        2. Apply schema
+        3. Add metadata columns
+        4. Validate: claim_id not null & unique
+        5. Validate: policy_id not null (FK)
+        6. Validate: customer_id not null (FK)
+        7. Validate: claim_amount > 0
+        8. Validate: claim_date not in future
+        9. Validate: submission_date >= claim_date
+        10. Validate: claim_status in [Open, Closed, Pending, Approved, Rejected]
+        11. Validate: provider_id exists if provided (optional FK)
+        12. Handle claim status variations
+        13. Remove duplicates (keep latest)
+        14. Write to bronze.raw_claims (APPEND)
+        15. Log claim count & status breakdown
+    }
+    
+    class BronzeProviders {
+        ====== DATA COLUMNS (REFERENCE) ======
+        provider_id (PK)
+        provider_name
+        provider_type
+        location (nullable)
+        city (nullable)
+        country (nullable)
+        risk_rating
+        load_timestamp
+        load_date
+        
+        ====== METHODS ======
+        + read_source(): DataFrame
+        + validate_provider_type(): ValidationResult
+        + validate_risk_rating(): ValidationResult
+        + handle_encoding(): DataFrame
+        + deduplicate(): DataFrame
+        + log_summary(): void
+        
+        ====== STEPS ======
+        1. Read CSV from /data/raw/providers/
+        2. Handle encoding/special characters
+        3. Apply schema
+        4. Add metadata columns
+        5. Validate: provider_id not null & unique
+        6. Validate: provider_name not null
+        7. Validate: provider_type in [Hospital, Clinic, Lab, Pharmacy, Auto Repair]
+        8. Validate: risk_rating in [Low, Medium, High, Critical]
+        9. Remove duplicates (keep latest)
+        10. Write to bronze.raw_providers (APPEND)
+        11. Log summary with counts
+    }
+    
+    class BronzeEvents {
+        ====== DATA COLUMNS (IMMUTABLE LOG) ======
+        event_id (PK)
+        event_type
+        entity_type
+        entity_id
+        event_timestamp TIMESTAMP
+        user_id (nullable)
+        action (nullable)
+        load_timestamp
+        load_date
+        
+        ====== METHODS ======
+        + read_source(): DataFrame
+        + validate_event_type(): ValidationResult
+        + validate_uniqueness(): ValidationResult
+        + handle_out_of_order(): DataFrame
+        + deduplicate(): DataFrame
+        + log_event_breakdown(): void
+        
+        ====== STEPS ======
+        1. Read CSV from /data/raw/events/
+        2. Apply schema
+        3. Add metadata columns
+        4. Validate: event_id not null & unique
+        5. Validate: event_type in [Create, Update, Delete, Read]
+        6. Validate: entity_type in [Customer, Account, Transaction, Policy, Claim]
+        7. Validate: entity_id not null
+        8. Validate: event_timestamp not null
+        9. Handle potential out-of-order events
+        10. Remove duplicates (keep latest)
+        11. Write to bronze.raw_events (APPEND - immutable log)
+        12. Log event type breakdown & timestamp range
+    }
+}
+
+' ============================================================================
+' SILVER LAYER - CLEANED & TRANSFORMED WITH METHODS
+' ============================================================================
+
+package "SILVER LAYER - Cleaned & Optimized" {
+    
+    class SilverCustomers {
+        ====== DATA COLUMNS (SCD TYPE 2) ======
+        customer_id
+        first_name
+        last_name
+        email
+        phone
+        date_of_birth
+        age_years
+        address
+        city
+        state
+        country
+        kyc_status
+        kyc_verified_date
+        --SCD Type 2 Columns--
+        is_current (BOOLEAN)
+        effective_date (DATE)
+        end_date (DATE, nullable)
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS ======
+        + read_from_bronze(): DataFrame
+        + filter_current(): DataFrame
+        + trim_strings(): DataFrame
+        + lowercase_email(): DataFrame
+        + parse_dates(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + deduplicate_keep_latest(): DataFrame
+        + add_scd2_columns(): DataFrame
+        + merge_scd2_logic(): void
+        + close_old_records(): void
+        + insert_new_versions(): void
+        
+        ====== TRANSFORMATION STEPS ======
+        STEP 1: READ & FILTER
+        - Read from bronze.raw_customers
+        - Filter to current records only (is_current = TRUE in SCD)
+        
+        STEP 2: CLEAN DATA
+        - Trim whitespace from all string columns
+        - Convert email to lowercase
+        - Standardize phone format (remove special chars)
+        - Parse date fields to DATE type
+        - Handle NULL values
+        
+        STEP 3: DEDUPLICATE
+        - Group by customer_id
+        - Keep latest record by load_timestamp
+        - Log duplicate count removed
+        
+        STEP 4: VALIDATE BUSINESS RULES
+        - Validate age: >= 18 and <= 120 years
+        - Validate email format (regex check)
+        - Validate kyc_status in [Verified, Pending, Rejected]
+        - Log any validation failures
+        
+        STEP 5: ADD COMPUTED COLUMNS
+        - Calculate age_years = TODAY_YEAR - birth_year
+        - Set kyc_verified_date = TODAY if status='Verified'
+        
+        STEP 6: ADD SCD TYPE 2 COLUMNS
+        - is_current = TRUE (all new records are current)
+        - effective_date = TODAY
+        - end_date = NULL
+        - dbt_loaded_at = CURRENT_TIMESTAMP
+        - dbt_updated_at = CURRENT_TIMESTAMP
+        
+        STEP 7: MERGE LOGIC (SCD TYPE 2)
+        - Check if silver.customers table exists
+        - IF YES: MERGE logic
+          * Match on: customer_id AND is_current = TRUE
+          * IF any column changed (email/kyc_status/phone/address):
+            - Close old record: is_current=FALSE, end_date=TODAY
+            - Insert new record as current
+            - Track which column changed
+        - IF NO: Create table with WRITE OVERWRITE
+        
+        STEP 8: ADD METADATA
+        - Add dbt_loaded_at = CURRENT_TIMESTAMP
+        - Add dbt_updated_at = CURRENT_TIMESTAMP
+        
+        STEP 9: OPTIMIZE
+        - Partition by: effective_date
+        - Z-ORDER by: customer_id, email
+        
+        STEP 10: AUDIT & LOG
+        - Log new customer count
+        - Log updated customer count
+        - Log closed/ended records count
+        - Log quality metrics
+    }
+    
+    class SilverAccounts {
+        ====== DATA COLUMNS (CURRENT SNAPSHOT) ======
+        account_id
+        customer_id
+        account_type
+        account_number
+        balance DECIMAL(15,2)
+        currency
+        opened_date
+        account_age_days
+        status
+        is_active (BOOLEAN)
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS ======
+        + read_from_bronze(): DataFrame
+        + filter_latest(): DataFrame
+        + trim_strings(): DataFrame
+        + convert_types(): DataFrame
+        + deduplicate(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + add_computed_columns(): DataFrame
+        + check_referential_integrity(): ValidationResult
+        
+        ====== TRANSFORMATION STEPS ======
+        STEP 1: READ & FILTER
+        - Read from bronze.raw_accounts
+        - Filter to latest load only
+        
+        STEP 2: CLEAN DATA
+        - Trim all string columns
+        - Convert balance to DECIMAL type
+        - Encrypt account_number if needed
+        - Validate currency code
+        
+        STEP 3: DEDUPLICATE
+        - Group by account_id
+        - Keep latest by load_timestamp
+        - Log duplicate count
+        
+        STEP 4: VALIDATE BUSINESS RULES
+        - Validate account_id not null & unique
+        - Validate customer_id not null (FK)
+        - Validate balance >= 0 (with min/max/avg stats)
+        - Validate account_type in [Checking, Savings, Money Market]
+        - Validate status in [Active, Inactive, Closed]
+        - Validate opened_date <= TODAY
+        - Log violations
+        
+        STEP 5: REFERENTIAL INTEGRITY
+        - Verify customer_id exists in silver.customers
+        - Flag or skip orphaned accounts
+        - Log orphan count
+        
+        STEP 6: ADD COMPUTED COLUMNS
+        - Calculate account_age_days = DATEDIFF(TODAY, opened_date)
+        - Calculate is_active = (status = 'Active')
+        
+        STEP 7: ADD METADATA
+        - Add dbt_loaded_at = CURRENT_TIMESTAMP
+        - Add dbt_updated_at = CURRENT_TIMESTAMP
+        
+        STEP 8: WRITE TO SILVER
+        - Mode: OVERWRITE (current state only)
+        - Partition by: account_type (optional)
+        - Z-ORDER by: customer_id, account_id
+        - Enable merge schema
+        
+        STEP 9: DATA QUALITY CHECK
+        - Verify row count matches bronze (minus orphaned)
+        - Check no NULL in critical columns
+        - Validate balance distribution
+        
+        STEP 10: LOG SUMMARY
+        - Log total accounts count
+        - Log any data quality issues
+    }
+    
+    class SilverTransactions {
+        ====== DATA COLUMNS (PARTITIONED MONTHLY) ======
+        transaction_id
+        account_id
+        customer_id
+        transaction_type
+        amount DECIMAL(15,2)
+        transaction_date TIMESTAMP
+        transaction_date_key (YYYYMMDD format)
+        transaction_month (DATE - first day of month)
+        merchant_name
+        merchant_category
+        merchant_location
+        description
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS (HIGH VOLUME) ======
+        + read_from_bronze(): DataFrame
+        + filter_date_range(): DataFrame
+        + clean_merchant_data(): DataFrame
+        + standardize_category(): DataFrame
+        + deduplicate(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + add_computed_columns(): DataFrame
+        + check_referential_integrity(): ValidationResult
+        + coalesce_for_performance(partitions: Int): DataFrame
+        + partition_monthly(): DataFrame
+        + apply_zorder(): void
+        + optimize_table(): void
+        
+        ====== TRANSFORMATION STEPS (HIGH VOLUME OPTIMIZED) ======
+        STEP 1: READ & FILTER
+        - Read from bronze.raw_transactions
+        - Filter to latest load or date range
+        - Handle large volume efficiently
+        
+        STEP 2: CLEAN DATA
+        - Convert amount to DECIMAL
+        - Parse transaction_date to TIMESTAMP
+        - Trim merchant strings
+        - Standardize merchant_category (uppercase)
+        
+        STEP 3: DEDUPLICATE
+        - Group by transaction_id
+        - Keep latest by load_timestamp
+        - Log duplicate count
+        
+        STEP 4: VALIDATE BUSINESS RULES
+        - Validate transaction_id not null & unique
+        - Validate account_id not null (FK)
+        - Validate customer_id not null (FK)
+        - Validate amount > 0 (with min/max/avg stats)
+        - Validate transaction_type in [Debit, Credit]
+        - Validate transaction_date not in future
+        - Log violations
+        
+        STEP 5: REFERENTIAL INTEGRITY
+        - Verify account_id exists in silver.accounts
+        - Verify customer_id exists in silver.customers
+        - Flag/skip invalid references
+        - Log orphan count
+        
+        STEP 6: ADD COMPUTED COLUMNS
+        - Calculate transaction_date_key = YYYYMMDD format
+        - Calculate transaction_month = FIRST_DAY_OF_MONTH
+        - Derive merchant_country (lookup/derive if needed)
+        
+        STEP 7: ADD METADATA
+        - Add dbt_loaded_at = CURRENT_TIMESTAMP
+        - Add dbt_updated_at = CURRENT_TIMESTAMP
+        
+        STEP 8: PARTITION & COALESCE
+        - Coalesce into fewer files (100 partitions)
+        - Partition by: transaction_month (MONTHLY) - Critical for performance
+        
+        STEP 9: WRITE TO SILVER
+        - Mode: OVERWRITE (current snapshot)
+        - Partition by: transaction_month
+        - Z-ORDER by: customer_id, account_id
+        - Enable merge schema
+        - txnAppId = 'silver_transform_transactions'
+        
+        STEP 10: OPTIMIZE
+        - Run OPTIMIZE table
+        - Apply Z-ORDER clustering
+        
+        STEP 11: DATA QUALITY CHECKS
+        - Compare record count with bronze
+        - Check date range coverage
+        - Verify amount statistics
+        
+        STEP 12: LOG PERFORMANCE METRICS
+        - Log total records, date range
+        - Log duplicate count removed
+        - Log write time & file count
+    }
+    
+    class SilverPolicies {
+        ====== DATA COLUMNS (YEARLY PARTITIONED) ======
+        policy_id
+        customer_id
+        policy_type
+        policy_number
+        premium_amount DECIMAL(15,2)
+        start_date DATE
+        end_date DATE (nullable)
+        status
+        days_active (INT)
+        is_active (BOOLEAN)
+        policy_year (INT)
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS ======
+        + read_from_bronze(): DataFrame
+        + filter_latest(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + add_computed_columns(): DataFrame
+        + deduplicate(): DataFrame
+        
+        ====== TRANSFORMATION STEPS ======
+        STEP 1-2: Read & filter from bronze
+        STEP 3: Clean - trim strings, parse dates
+        STEP 4: Validate - premium > 0, dates logical
+        STEP 5: Deduplicate by policy_id
+        STEP 6: Compute
+        - days_active = DATEDIFF(end_date OR TODAY, start_date)
+        - is_active = (status='Active' AND end_date IS NULL)
+        - policy_year = YEAR(start_date)
+        STEP 7: Add metadata
+        STEP 8: Write - OVERWRITE, partition by policy_year
+        STEP 9: Quality checks
+        STEP 10: Log summary
+    }
+    
+    class SilverClaims {
+        ====== DATA COLUMNS (MULTI-JOIN ENRICHED) ======
+        claim_id
+        policy_id
+        customer_id
+        claim_amount DECIMAL(15,2)
+        premium_amount DECIMAL(15,2)
+        claim_date DATE
+        submission_date DATE
+        claim_status
+        claim_type (nullable)
+        provider_id (nullable)
+        days_to_process (INT)
+        processing_days (INT)
+        claim_to_premium_ratio (DECIMAL)
+        is_high_ratio (BOOLEAN)
+        claim_month (DATE)
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS (MULTI-JOIN) ======
+        + read_from_bronze(): DataFrame
+        + join_with_policies(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + add_computed_columns(): DataFrame
+        + calculate_risk_ratio(): DataFrame
+        + deduplicate(): DataFrame
+        + apply_zorder(): void
+        
+        ====== TRANSFORMATION STEPS (MULTI-JOIN) ======
+        STEP 1: Read from bronze.raw_claims
+        STEP 2: JOIN with bronze.raw_policies
+        - LEFT JOIN on policy_id
+        - Get premium_amount from policies
+        STEP 3: Clean & validate
+        STEP 4: Deduplicate by claim_id
+        STEP 5: Compute columns
+        - days_to_process = DATEDIFF(TODAY, claim_date)
+        - processing_days = DATEDIFF(submission_date, claim_date)
+        - claim_to_premium_ratio = (claim_amount / premium_amount * 100)
+        - is_high_ratio = (ratio > 50%)
+        - claim_month = DATE_TRUNC('month', claim_date)
+        STEP 6: Add metadata
+        STEP 7: Write - partition by claim_month, Z-ORDER by customer_id, policy_id, provider_id
+        STEP 8: Data quality - validate ratios
+        STEP 9: Log summary
+    }
+    
+    class SilverProviders {
+        ====== DATA COLUMNS (REFERENCE, NO PARTITIONING) ======
+        provider_id
+        provider_name
+        provider_type
+        location (nullable)
+        city (nullable)
+        country (nullable)
+        risk_rating
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS ======
+        + read_from_bronze(): DataFrame
+        + clean_data(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + deduplicate(): DataFrame
+        
+        ====== TRANSFORMATION STEPS ======
+        STEP 1: Read from bronze
+        STEP 2: Clean - trim, standardize provider_type, uppercase country codes
+        STEP 3: Validate
+        STEP 4: Deduplicate by provider_id
+        STEP 5: Write - OVERWRITE, no partitioning (small reference table)
+        STEP 6: Quality checks & log
+    }
+    
+    class SilverEvents {
+        ====== DATA COLUMNS (IMMUTABLE APPEND-ONLY LOG) ======
+        event_id
+        event_type
+        entity_type
+        entity_id
+        event_timestamp TIMESTAMP
+        event_date (DATE - extracted from timestamp)
+        event_hour (INT - hour of day)
+        user_id (nullable)
+        action (nullable)
+        dbt_loaded_at (TIMESTAMP)
+        dbt_updated_at (TIMESTAMP)
+        
+        ====== TRANSFORMATION METHODS ======
+        + read_from_bronze(): DataFrame
+        + validate_business_rules(): ValidationResult
+        + extract_date_components(): DataFrame
+        + deduplicate(): DataFrame
+        + apply_zorder(): void
+        
+        ====== TRANSFORMATION STEPS ======
+        STEP 1: Read from bronze
+        STEP 2: Clean - trim, standardize event_type/entity_type
+        STEP 3: Validate
+        STEP 4: Deduplicate by event_id
+        STEP 5: Compute
+        - event_date = DATE(event_timestamp)
+        - event_hour = HOUR(event_timestamp)
+        STEP 6: Write - APPEND (never OVERWRITE), daily partition
+        STEP 7: Optimize & Z-ORDER
+        STEP 8: Log
+    }
+}
+
+' ============================================================================
+' GOLD LAYER - ANALYTICS WITH KPIS & METHODS
+' ============================================================================
+
+package "GOLD LAYER - Analytics Ready (79+ KPIs)" {
+    
+    class Customer360Master {
+        ====== AGGREGATED DATA (25 KPIS) ======
+        customer_id
+        
+        ====== LIFECYCLE KPIs (5) ======
+        kpi_01_tenure_days: compute_tenure()
+        kpi_02_lifecycle_stage: segment_lifecycle()
+        kpi_03_days_since_activity: compute_inactivity()
+        kpi_04_customer_status: determine_status()
+        kpi_05_kyc_completion_days: compute_kyc_days()
+        
+        ====== FINANCIAL KPIs (8) ======
+        kpi_06_total_balance: SUM(accounts.balance)
+        kpi_07_avg_balance: AVG(accounts.balance)
+        kpi_08_account_count: COUNT(account_id)
+        kpi_09_total_premium: SUM(policies.premium)
+        kpi_10_annual_premium: SUM(premium) * 12
+        kpi_11_txn_volume_30d: COUNT(txn_30d)
+        kpi_12_txn_total_30d: SUM(txn_amount_30d)
+        kpi_13_premium_per_account: AVG(premium/account)
+        
+        ====== CLAIMS KPIs (6) ======
+        kpi_14_claims_count: COUNT(claim_id)
+        kpi_15_claims_amount: SUM(claim_amount)
+        kpi_16_claim_to_premium: (claims/premium)*100
+        kpi_17_claims_30d: COUNT(claims_30d)
+        kpi_18_high_risk_flag: ratio > 50%
+        kpi_19_avg_resolution_days: AVG(resolution_days)
+        
+        ====== RISK KPIs (4) ======
+        kpi_20_risk_score: composite_risk_0_100()
+        kpi_21_kyc_status: kyc_status
+        kpi_22_fraud_probability: fraud_score_0_1()
+        kpi_23_compliance_alert: has_alert()
+        
+        ====== ENGAGEMENT KPIs (2) ======
+        kpi_24_product_diversity: COUNT(DISTINCT product_type)
+        kpi_25_channel_preference: MODE(channel)
+        
+        ====== METHODS ======
+        + read_from_silver(): DataFrame
+        + join_all_tables(): DataFrame
+        + aggregate_metrics(): DataFrame
+        + compute_risk_score(): Double
+        + generate_summary(): void
+        + write_to_gold(): void
+    }
+    
+    class FraudDetection {
+        ====== FRAUD SCORING (9 KPIS) ======
+        transaction_id
+        
+        ====== VELOCITY (3) ======
+        kpi_01_txn_count_24h: COUNT(txn_24h)
+        kpi_02_velocity_score: 0-100 (rate vs baseline)
+        kpi_03_avg_amount_90d: AVG(amount_90d)
+        
+        ====== DEVIATION (2) ======
+        kpi_04_deviation_score: 0-100 (z-score based)
+        kpi_05_is_outlier: |z-score| > 3
+        
+        ====== GEO (2) ======
+        kpi_06_geo_anomaly: 0-100
+        kpi_07_is_geo_anomaly: new_location flag
+        
+        ====== MERCHANT (1) ======
+        kpi_08_category_anomaly: 0-100
+        
+        ====== COMPOSITE (1) ======
+        kpi_09_fraud_probability: 0-1 (weighted)
+        
+        ====== METHODS ======
+        + calculate_velocity_score(): Double
+        + calculate_deviation_score(): Double
+        + detect_geographic_anomaly(): Boolean
+        + detect_category_anomaly(): Boolean
+        + compute_fraud_probability(): Double
+        + generate_alerts(): void
+    }
+}
+
+' ============================================================================
+' RELATIONSHIPS AND DATA FLOW
+' ============================================================================
+
+' Bronze to Silver Transformations
+BronzeCustomers --|> SilverCustomers : SCD Type 2\nMERGE logic
+BronzeAccounts --|> SilverAccounts : OVERWRITE\ndedup + validate
+BronzeTransactions --|> SilverTransactions : OVERWRITE\npartition + coalesce
+BronzePolicies --|> SilverPolicies : OVERWRITE\ncompute columns
+BronzeClaims --|> SilverClaims : JOIN with policies\ncompute ratios
+BronzeProviders --|> SilverProviders : OVERWRITE\nreference table
+BronzeEvents --|> SilverEvents : APPEND\nimmutable log
+
+' Silver to Gold Dependencies
+SilverCustomers <|-- Customer360Master
+SilverAccounts <|-- Customer360Master
+SilverTransactions <|-- Customer360Master
+SilverPolicies <|-- Customer360Master
+SilverClaims <|-- Customer360Master
+
+SilverTransactions <|-- FraudDetection
+
+' ============================================================================
+' SILVER QUARANTINE LAYER - DATA QUALITY ISOLATION
+' ============================================================================
+
+package "SILVER QUARANTINE - Invalid Records Isolation" {
+
+    class QuarantineCustomers {
+        ====== QUARANTINE METADATA ======
+        customer_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING (PENDING_REVIEW)
+        validation_failure_details: STRING
+        --Original Columns--
+        first_name, last_name, email, date_of_birth, kyc_status, etc.
+
+        ====== AUDIT METHODS ======
+        + log_quarantine_reason(): void
+        + track_quality_issue(): void
+        + generate_remediation_report(): Report
+    }
+
+    class QuarantineAccounts {
+        ====== QUARANTINE METADATA ======
+        account_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING
+        --All original columns for review--
+    }
+
+    class QuarantineTransactions {
+        ====== QUARANTINE METADATA ======
+        transaction_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING
+    }
+
+    class QuarantinePolicies {
+        ====== QUARANTINE METADATA ======
+        policy_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING
+    }
+
+    class QuarantineClaims {
+        ====== QUARANTINE METADATA ======
+        claim_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING
+    }
+
+    class QuarantineProviders {
+        ====== QUARANTINE METADATA ======
+        provider_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING
+    }
+
+    class QuarantineEvents {
+        ====== QUARANTINE METADATA ======
+        event_id
+        quarantine_reason: STRING
+        quarantine_timestamp: TIMESTAMP
+        quarantine_status: STRING
+    }
+}
+
+' ============================================================================
+' GOLD LAYER EXPANDED - COMPLETE ANALYTICS SUITE
+' ============================================================================
+
+package "GOLD LAYER - Complete Analytics (79+ KPIs)" {
+
+    class Customer360MasterDetail {
+        ====== CORE IDENTIFIERS ======
+        customer_id (PK)
+        customer_name
+        kyc_status
+
+        ====== LIFECYCLE KPIs (5) ======
+        tenure_days: TODAY - MIN(account_opened_date)
+        lifecycle_stage: [New, Growth, Mature, At-Risk, Churned]
+        days_since_activity: TODAY - MAX(last_activity)
+        customer_status: [Active, Inactive, Dormant]
+        kyc_completion_days: TODAY - kyc_verified_date
+
+        ====== FINANCIAL KPIs (8) ======
+        total_balance: SUM(all_accounts.balance)
+        avg_balance: AVG(account_balance)
+        account_count: COUNT(DISTINCT account_id)
+        total_premium: SUM(policies.premium)
+        annual_premium_run_rate: SUM(premium) * 12
+        txn_volume_30d: COUNT(txn_30d)
+        txn_total_30d: SUM(amount_30d)
+        avg_txn_size: AVG(amount)
+
+        ====== CLAIMS KPIs (6) ======
+        claims_count: COUNT(claim_id)
+        claims_amount: SUM(claim_amount)
+        claim_to_premium_ratio: (claims/premium)*100
+        claims_30d: COUNT(claims_30d)
+        avg_resolution_days: AVG(resolution_days)
+        high_claim_ratio_flag: ratio > 50%
+
+        ====== RISK & COMPLIANCE KPIs (4) ======
+        risk_score: 0-100 composite
+        fraud_probability: 0-1 ML score
+        compliance_alerts: COUNT(alerts)
+        kyc_status_flag: VERIFIED/PENDING/FAILED
+
+        ====== ENGAGEMENT KPIs (2) ======
+        product_diversity: COUNT(DISTINCT product)
+        channel_preference: MODE(channel)
+
+        ====== METHODS ======
+        + read_from_silver(): void
+        + join_customers_accounts_policies(): void
+        + aggregate_all_metrics(): void
+        + compute_composite_risk(): Double
+        + flag_at_risk_customers(): void
+        + generate_customer_360_report(): Report
+    }
+
+    class AccountHealthMetrics {
+        ====== ACCOUNT ANALYTICS (15 KPIS) ======
+        account_id
+        customer_id
+        account_type
+
+        ====== HEALTH METRICS (5) ======
+        balance_trend_90d: %change
+        avg_balance_6m: rolling average
+        balance_volatility: STDDEV
+        days_zero_balance: count of days
+        min_balance_threshold_breaches: count
+
+        ====== ACTIVITY METRICS (5) ======
+        transaction_frequency_30d: txn/day
+        unique_merchant_count: COUNT(DISTINCT merchant)
+        top_merchant_category: MODE(category)
+        avg_transaction_size: average amount
+        high_transaction_outliers: count > 3-sigma
+
+        ====== CONCENTRATION METRICS (5) ======
+        top_merchant_concentration: %
+        top_category_concentration: %
+        geographic_diversity: countries
+        weekend_vs_weekday_ratio: ratio
+        time_of_day_preference: hour
+
+        ====== METHODS ======
+        + analyze_balance_trends(): TrendAnalysis
+        + detect_dormant_accounts(): Boolean
+        + flag_suspicious_patterns(): List[Alert]
+    }
+
+    class PolicyAnalytics {
+        ====== POLICY ANALYTICS (18 KPIS) ======
+        policy_id
+        customer_id
+        policy_type
+
+        ====== COVERAGE METRICS (6) ======
+        premium_amount: annual
+        total_coverage: amount
+        coverage_adequacy_ratio: coverage/risk
+        premium_per_coverage_unit: ratio
+        renewal_status: [Active, Expired, Lapsed]
+        days_to_renewal: countdown
+
+        ====== CLAIMS METRICS (6) ======
+        lifetime_claims_count: total
+        lifetime_claims_amount: total
+        claim_frequency_ratio: claims/years
+        claim_to_premium_ratio: major KPI
+        days_since_last_claim: recency
+        claim_approval_rate: % approved
+
+        ====== RISK METRICS (6) ======
+        underwriting_risk_score: 0-100
+        claims_volatility: STDDEV(annual_claims)
+        risk_trend: increasing/stable/decreasing
+        loss_ratio_trend: 12-month
+        retention_probability: 0-1
+        next_claim_probability: 0-1 (ML)
+
+        ====== METHODS ======
+        + calculate_coverage_adequacy(): Double
+        + assess_claim_frequency(): RiskLevel
+        + predict_lapse_probability(): Double
+        + identify_upsell_opportunities(): List[Product]
+    }
+
+    class TransactionAnomalyDetection {
+        ====== FRAUD & ANOMALY (16 KPIS) ======
+        transaction_id
+        account_id
+
+        ====== VELOCITY ANOMALIES (4) ======
+        txn_count_24h: vs baseline
+        velocity_score: 0-100
+        count_deviation_zscore: z-score
+        is_velocity_anomaly: True/False
+
+        ====== AMOUNT ANOMALIES (4) ======
+        amount_deviation_zscore: vs 90-day
+        deviation_score: 0-100
+        is_amount_outlier: > 3-sigma
+        percentile_vs_customer_history: 0-100
+
+        ====== GEOGRAPHIC ANOMALIES (3) ======
+        merchant_location_new: new_location flag
+        geo_anomaly_score: 0-100
+        travel_velocity_flag: impossible_distance
+
+        ====== MERCHANT ANOMALIES (2) ======
+        merchant_category_new: new_category flag
+        category_anomaly_score: 0-100
+
+        ====== COMPOSITE FRAUD SCORING (3) ======
+        fraud_probability: 0-1 (weighted)
+        fraud_risk_level: [Low, Medium, High, Critical]
+        recommended_action: [Monitor, Review, Block, Investigate]
+
+        ====== METHODS ======
+        + calculate_velocity_score(): Double
+        + detect_amount_anomaly(): Boolean
+        + detect_geographic_anomaly(): Boolean
+        + compute_fraud_probability(): Double
+        + generate_fraud_alert(): Alert
+        + recommend_action(): String
+    }
+
+    class ClaimsAndLossAnalytics {
+        ====== CLAIMS FUNNEL (12 KPIS) ======
+        claim_id
+        policy_id
+        customer_id
+
+        ====== SUBMISSION METRICS (3) ======
+        claims_submitted: count
+        avg_days_to_submission: latency
+        submission_completeness_rate: %
+
+        ====== PROCESSING METRICS (4) ======
+        claims_approved: count
+        claims_rejected: count
+        avg_resolution_days: processing time
+        approval_rate: % approved
+
+        ====== FINANCIAL METRICS (3) ======
+        total_claims_paid: amount
+        avg_claim_size: amount
+        loss_ratio: paid_claims/premium
+
+        ====== TREND METRICS (2) ======
+        claim_frequency_trend: 12-month
+        severity_trend: avg claim size trend
+
+        ====== METHODS ======
+        + analyze_claims_funnel(): FunnelAnalysis
+        + identify_high_loss_policies(): List[Policy]
+        + predict_claims_volume(): Forecast
+        + recommend_pricing_adjustment(): Double
+    }
+
+    class RegulatoryCompliance {
+        ====== COMPLIANCE TRACKING (15 KPIS) ======
+
+        ====== KYC METRICS (5) ======
+        kyc_complete_count: COUNT
+        kyc_pending_count: COUNT
+        kyc_completion_rate: %
+        avg_kyc_completion_days: latency
+        kyc_expired_count: COUNT
+
+        ====== AML METRICS (5) ======
+        suspicious_activity_reports: COUNT
+        high_risk_customer_count: COUNT
+        aml_alert_rate: % of transactions
+        sanctions_list_matches: COUNT
+        aml_false_positive_rate: %
+
+        ====== REGULATORY REPORTING (5) ======
+        quarterly_report_accuracy: %
+        data_quality_score: 0-100
+        audit_readiness_score: 0-100
+        compliance_incident_count: COUNT
+        remediation_completion_rate: %
+
+        ====== METHODS ======
+        + validate_kyc_status(): ValidationResult
+        + flag_aml_violations(): List[Alert]
+        + generate_regulatory_report(): Report
+        + track_compliance_metrics(): void
+    }
+
+    class CustomerSegmentation {
+        ====== SEGMENTATION (20 KPIS) ======
+        customer_id
+        segment_name: STRING
+
+        ====== VALUE SEGMENTS (3) ======
+        segment_value: [High, Medium, Low]
+        segment_tenure: [New, Growth, Loyal, At-Risk]
+        segment_engagement: [Highly Active, Active, Dormant]
+
+        ====== BEHAVIOR SEGMENTS (5) ======
+        product_user_type: [Multi-product, Single-product, Bundle-user]
+        transaction_pattern: [Frequent, Regular, Occasional, Inactive]
+        claim_frequency: [High, Medium, Low, None]
+        geographic_diversity: [Global, Regional, Local, Single]
+        channel_preference: [Digital, In-person, Mixed]
+
+        ====== RISK SEGMENTS (4) ======
+        fraud_risk_segment: [Low, Medium, High]
+        compliance_risk_segment: [Low, Medium, High]
+        credit_risk_segment: [Prime, Preferred, Standard, Subprime]
+        churn_risk_segment: [Low, Medium, High, Critical]
+
+        ====== OPPORTUNITY SEGMENTS (8) ======
+        upsell_opportunity: [Yes, No]
+        cross_sell_opportunity: [Yes, No]
+        retention_priority: [High, Medium, Low]
+        premium_growth_potential: [High, Medium, Low]
+        digital_adoption_readiness: [High, Medium, Low]
+        loyalty_score: 0-100
+        nps_score: -100 to +100
+        lifetime_value: projected amount
+
+        ====== METHODS ======
+        + compute_customer_lifetime_value(): Double
+        + identify_churn_risk(): Double
+        + recommend_next_best_action(): String
+        + generate_segment_report(): Report
+    }
+
+    class DashboardMetrics {
+        ====== EXECUTIVE KPIs (25 TOTAL) ======
+
+        ====== PORTFOLIO KPIs (8) ======
+        total_customers: COUNT
+        new_customers_mtd: COUNT
+        customer_growth_rate: %
+        total_accounts: COUNT
+        total_balance: SUM
+        active_customer_rate: %
+        total_policies: COUNT
+        total_premium: SUM
+
+        ====== HEALTH KPIs (8) ======
+        quality_pass_rate: % valid records
+        quality_quarantine_rate: % invalid
+        churn_rate: %
+        dormant_rate: %
+        kyc_compliance_rate: %
+        fraud_detection_rate: %
+        claim_approval_rate: %
+        nps_score: average
+
+        ====== GROWTH KPIs (5) ======
+        month_over_month_growth: %
+        year_over_year_growth: %
+        customer_acquisition_cost: $
+        customer_lifetime_value: $
+        return_on_marketing: %
+
+        ====== RISK KPIs (4) ======
+        fraud_loss_amount: $
+        compliance_violations: COUNT
+        regulatory_incidents: COUNT
+        risk_score_portfolio: avg 0-100
+
+        ====== METHODS ======
+        + generate_executive_summary(): ExecutiveSummary
+        + create_dashboard_datasets(): void
+        + alert_on_threshold_breach(): void
+    }
+}
+
+' ============================================================================
+' QUALITY ASSURANCE & AUDIT LAYER
+' ============================================================================
+
+package "QUALITY ASSURANCE & AUDIT" {
+
+    class DataQualityMetrics {
+        ====== QUALITY CHECKS ======
+        layer_name: STRING
+        table_name: STRING
+        check_timestamp: TIMESTAMP
+
+        ====== VALIDATION METRICS (6) ======
+        records_read: COUNT
+        records_valid: COUNT
+        records_quarantined: COUNT
+        quality_pass_rate: %
+        null_violation_count: COUNT
+        type_violation_count: COUNT
+
+        ====== AUDIT TRAIL ======
+        validation_rule_name: STRING
+        validation_result: PASS/FAIL
+        failure_reason: STRING
+        failure_count: COUNT
+        failure_percentage: %
+    }
+
+    class AuditLog {
+        ====== AUDIT TRACKING ======
+        audit_id
+        job_name: STRING
+        layer_name: STRING
+        table_name: STRING
+        execution_timestamp: TIMESTAMP
+        status: SUCCESS/FAILURE
+
+        ====== METRICS ======
+        records_processed: COUNT
+        processing_time_seconds: INT
+        read_throughput_mb_s: DOUBLE
+        write_throughput_mb_s: DOUBLE
+        error_count: COUNT
+        warning_count: COUNT
+    }
+}
+
+' ============================================================================
+' COMPLETE DATA FLOW WITH QUARANTINE
+' ============================================================================
+
+' Raw Data Sources
+class RAW_DATA as "Raw Data\nSources"
+
+' Bronze Layer Flows
+RAW_DATA --> BronzeCustomers: CSV/JSON
+RAW_DATA --> BronzeAccounts: CSV/JSON
+RAW_DATA --> BronzeTransactions: CSV/JSON
+RAW_DATA --> BronzePolicies: CSV/JSON
+RAW_DATA --> BronzeClaims: CSV/JSON
+RAW_DATA --> BronzeProviders: CSV/JSON
+RAW_DATA --> BronzeEvents: CSV/JSON
+
+' Bronze to Silver with Quality Control
+BronzeCustomers --|> SilverCustomers: Clean, Validate\nSCD Type 2 MERGE
+BronzeCustomers --|> QuarantineCustomers: Invalid\nRecords Isolated
+BronzeAccounts --|> SilverAccounts: Clean, Validate\nOVERWRITE
+BronzeAccounts --|> QuarantineAccounts: Invalid Records
+BronzeTransactions --|> SilverTransactions: Clean, Partition\nCoalesce 100
+BronzeTransactions --|> QuarantineTransactions: Invalid Records
+BronzePolicies --|> SilverPolicies: Clean, Validate\nCompute KPIs
+BronzePolicies --|> QuarantinePolicies: Invalid Records
+BronzeClaims --|> SilverClaims: JOIN Policies\nCompute Ratios
+BronzeClaims --|> QuarantineClaims: Invalid Records
+BronzeProviders --|> SilverProviders: Clean, Reference\nOVERWRITE
+BronzeProviders --|> QuarantineProviders: Invalid Records
+BronzeEvents --|> SilverEvents: Clean, APPEND\nImmutable Log
+BronzeEvents --|> QuarantineEvents: Invalid Records
+
+' Silver to Gold Analytics
+SilverCustomers <|-- Customer360Master: 25 KPIs
+SilverAccounts <|-- Customer360Master: Aggregation
+SilverTransactions <|-- Customer360Master: Volume/Frequency
+SilverPolicies <|-- Customer360Master: Premium Analytics
+SilverClaims <|-- Customer360Master: Claims Metrics
+
+SilverAccounts <|-- AccountHealthMetrics: 15 KPIs
+SilverTransactions <|-- AccountHealthMetrics: Activity Analysis
+
+SilverPolicies <|-- PolicyAnalytics: 18 KPIs
+SilverClaims <|-- PolicyAnalytics: Claims Correlation
+
+SilverTransactions <|-- TransactionAnomalyDetection: Fraud Detection (16 KPIs)
+SilverProviders <|-- TransactionAnomalyDetection: Merchant Lookup
+
+SilverClaims <|-- ClaimsAndLossAnalytics: 12 KPIs
+SilverPolicies <|-- ClaimsAndLossAnalytics: Premium Ratio
+
+SilverCustomers <|-- RegulatoryCompliance: 15 KPIs
+SilverAccounts <|-- RegulatoryCompliance: AML Checks
+
+SilverCustomers <|-- CustomerSegmentation: 20 KPIs
+SilverAccounts <|-- CustomerSegmentation: Value Analysis
+SilverPolicies <|-- CustomerSegmentation: Risk Segmentation
+SilverTransactions <|-- CustomerSegmentation: Behavior Analysis
+
+Customer360Master <|-- DashboardMetrics: Executive Summary
+AccountHealthMetrics <|-- DashboardMetrics: Portfolio Health
+PolicyAnalytics <|-- DashboardMetrics: Policy Metrics
+TransactionAnomalyDetection <|-- DashboardMetrics: Fraud Metrics
+ClaimsAndLossAnalytics <|-- DashboardMetrics: Loss Analysis
+
+' Quality Assurance Tracking
+BronzeCustomers --> DataQualityMetrics: Quality Metrics
+SilverCustomers --> DataQualityMetrics: Quality Check
+QuarantineCustomers --> AuditLog: Quarantine Audit
+
+SilverCustomers --> AuditLog: Load Audit
+SilverAccounts --> AuditLog: Load Audit
+SilverTransactions --> AuditLog: Load Audit
+SilverPolicies --> AuditLog: Load Audit
+SilverClaims --> AuditLog: Load Audit
+SilverProviders --> AuditLog: Load Audit
+SilverEvents --> AuditLog: Load Audit
+
+@enduml

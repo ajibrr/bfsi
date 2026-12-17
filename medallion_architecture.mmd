@@ -1,0 +1,104 @@
+graph TD
+    Start["🟢 START<br/>Daily Pipeline"] --> BronzeGW["⚙️ BRONZE LAYER<br/>Parallel Ingestion"]
+
+    BronzeGW --> B1["01. Ingest<br/>Customers"]
+    BronzeGW --> B2["02. Ingest<br/>Accounts"]
+    BronzeGW --> B3["03. Ingest<br/>Transactions"]
+    BronzeGW --> B4["04. Ingest<br/>Policies"]
+    BronzeGW --> B5["05. Ingest<br/>Claims"]
+    BronzeGW --> B6["06. Ingest<br/>Providers"]
+    BronzeGW --> B7["07. Ingest<br/>Events"]
+
+    B1 --> BSync["✓ Bronze Complete<br/>All 7 entities ingested"]
+    B2 --> BSync
+    B3 --> BSync
+    B4 --> BSync
+    B5 --> BSync
+    B6 --> BSync
+    B7 --> BSync
+
+    BSync --> BOutput["📦 BRONZE OUTPUT<br/>raw_customers<br/>raw_accounts<br/>raw_transactions<br/>raw_policies<br/>raw_claims<br/>raw_providers<br/>raw_events"]
+
+    BOutput --> SilverGW["⚙️ SILVER LAYER<br/>Transformation + Validation + Quarantine"]
+
+    SilverGW --> S1["Transform<br/>Customers<br/>SCD Type 2"]
+    SilverGW --> S2["Transform<br/>Accounts<br/>Validate"]
+    SilverGW --> S3["Transform<br/>Transactions<br/>Coalesce"]
+    SilverGW --> S4["Transform<br/>Policies<br/>KPIs"]
+    SilverGW --> S5["Transform<br/>Claims<br/>JOIN"]
+    SilverGW --> S6["Transform<br/>Providers<br/>Reference"]
+    SilverGW --> S7["Transform<br/>Events<br/>APPEND"]
+
+    S1 --> SSync["✓ Silver Complete<br/>All 7 entities transformed"]
+    S2 --> SSync
+    S3 --> SSync
+    S4 --> SSync
+    S5 --> SSync
+    S6 --> SSync
+    S7 --> SSync
+
+    SSync --> SOutput["📦 SILVER OUTPUT (VALID)<br/>customers | accounts | transactions<br/>policies | claims | providers | events<br/><br/>🚫 QUARANTINE (INVALID)<br/>QUARANTINE.customers | QUARANTINE.accounts<br/>QUARANTINE.transactions | QUARANTINE.policies<br/>QUARANTINE.claims | QUARANTINE.providers<br/>QUARANTINE.events"]
+
+    SOutput --> GoldGW["⚙️ GOLD LAYER<br/>Analytics & KPIs"]
+
+    GoldGW --> G1["Customer 360<br/>25 KPIs"]
+    GoldGW --> G2["Account Health<br/>15 KPIs"]
+    GoldGW --> G3["Policy Analytics<br/>18 KPIs"]
+    GoldGW --> G4["Fraud Detection<br/>16 KPIs"]
+    GoldGW --> G5["Claims Analysis<br/>12 KPIs"]
+    GoldGW --> G6["Compliance<br/>15 KPIs"]
+    GoldGW --> G7["Segmentation<br/>20 KPIs"]
+
+    G1 --> GSync["✓ Gold Complete<br/>111 Total KPIs"]
+    G2 --> GSync
+    G3 --> GSync
+    G4 --> GSync
+    G5 --> GSync
+    G6 --> GSync
+    G7 --> GSync
+
+    GSync --> GOutput["📊 GOLD OUTPUT<br/>customer_360_master | account_health_metrics<br/>policy_analytics | fraud_detection_scores<br/>claims_analysis | compliance_metrics<br/>customer_segments"]
+
+    GOutput --> Dashboard["📈 Executive Dashboard<br/>Real-time KPI visualization"]
+
+    Dashboard --> Audit["📋 Audit Logging<br/>Quality metrics & compliance"]
+
+    Audit --> End["🟢 END<br/>Pipeline Complete"]
+
+    style Start fill:#90EE90
+    style BronzeGW fill:#FFD700
+    style B1 fill:#FFFACD
+    style B2 fill:#FFFACD
+    style B3 fill:#FFFACD
+    style B4 fill:#FFFACD
+    style B5 fill:#FFFACD
+    style B6 fill:#FFFACD
+    style B7 fill:#FFFACD
+    style BSync fill:#FFD700
+    style BOutput fill:#F0E68C
+
+    style SilverGW fill:#87CEEB
+    style S1 fill:#E0FFFF
+    style S2 fill:#E0FFFF
+    style S3 fill:#E0FFFF
+    style S4 fill:#E0FFFF
+    style S5 fill:#E0FFFF
+    style S6 fill:#E0FFFF
+    style S7 fill:#E0FFFF
+    style SSync fill:#87CEEB
+    style SOutput fill:#B0E0E6
+
+    style GoldGW fill:#DDA0DD
+    style G1 fill:#FFE4F5
+    style G2 fill:#FFE4F5
+    style G3 fill:#FFE4F5
+    style G4 fill:#FFE4F5
+    style G5 fill:#FFE4F5
+    style G6 fill:#FFE4F5
+    style G7 fill:#FFE4F5
+    style GSync fill:#DDA0DD
+    style GOutput fill:#EDD5F5
+
+    style Dashboard fill:#98FB98
+    style Audit fill:#98FB98
+    style End fill:#90EE90

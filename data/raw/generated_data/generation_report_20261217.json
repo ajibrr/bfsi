@@ -1,0 +1,126 @@
+{
+  "generation_timestamp": "2026-12-17 04:39:58",
+  "seed": 42,
+  "output_directory": "generated_data",
+  "data_volumes": {
+    "customers": 1050,
+    "normal_customers": 1000,
+    "bad_customers": 50,
+    "accounts": 2092,
+    "transactions": 13534,
+    "policies": 2130,
+    "claims": 3287,
+    "providers": 25,
+    "events": 10467,
+    "total_records": 32585
+  },
+  "quality_validation": {
+    "total_checks": 20,
+    "passed_checks": 20,
+    "failed_checks": 0,
+    "details": {
+      "PK Uniqueness (customers)": {
+        "passed": true,
+        "details": "1050/1050 unique",
+        "status": "[PASS]"
+      },
+      "PK Uniqueness (accounts)": {
+        "passed": true,
+        "details": "2092/2092 unique",
+        "status": "[PASS]"
+      },
+      "PK Uniqueness (policies)": {
+        "passed": true,
+        "details": "2130/2130 unique",
+        "status": "[PASS]"
+      },
+      "PK Uniqueness (claims)": {
+        "passed": true,
+        "details": "3287/3287 unique",
+        "status": "[PASS]"
+      },
+      "PK Uniqueness (providers)": {
+        "passed": true,
+        "details": "25/25 unique",
+        "status": "[PASS]"
+      },
+      "PK Uniqueness (transactions)": {
+        "passed": true,
+        "details": "13534/13534 unique",
+        "status": "[PASS]"
+      },
+      "PK Uniqueness (events)": {
+        "passed": true,
+        "details": "10467/10467 unique",
+        "status": "[PASS]"
+      },
+      "FK: accounts.customer_id -> customers.customer_id": {
+        "passed": true,
+        "details": "2092/2092 valid",
+        "status": "[PASS]"
+      },
+      "FK: policies.customer_id -> customers.customer_id": {
+        "passed": true,
+        "details": "2130/2130 valid",
+        "status": "[PASS]"
+      },
+      "FK: claims.policy_id -> policies.policy_id": {
+        "passed": true,
+        "details": "3287/3287 valid",
+        "status": "[PASS]"
+      },
+      "FK: claims.customer_id -> customers.customer_id": {
+        "passed": true,
+        "details": "3287/3287 valid",
+        "status": "[PASS]"
+      },
+      "FK: claims.provider_id -> providers.provider_id (nullable)": {
+        "passed": true,
+        "details": "2297 with provider, 0 orphaned",
+        "status": "[PASS]"
+      },
+      "Date Format: customers.date_of_birth (YYYY-MM-DD)": {
+        "passed": true,
+        "details": "1050 records checked",
+        "status": "[PASS]"
+      },
+      "Amount Validation: accounts.balance >= 0": {
+        "passed": true,
+        "details": "2092 accounts checked",
+        "status": "[PASS]"
+      },
+      "Amount Validation: policies.premium_amount > 0": {
+        "passed": true,
+        "details": "2130 policies checked",
+        "status": "[PASS]"
+      },
+      "Amount Validation: claims.claim_amount > 0": {
+        "passed": true,
+        "details": "3287 claims checked",
+        "status": "[PASS]"
+      },
+      "Business Rule: claims.submission_date >= claims.claim_date": {
+        "passed": true,
+        "details": "3287 claims checked",
+        "status": "[PASS]"
+      },
+      "Business Rule: policies.end_date >= policies.start_date": {
+        "passed": true,
+        "details": "2130 policies checked",
+        "status": "[PASS]"
+      },
+      "Quarantine: bad customers have high risk indicators": {
+        "passed": true,
+        "details": "50 bad customers checked",
+        "status": "[PASS]"
+      },
+      "Quarantine: normal customers have low risk indicators": {
+        "passed": true,
+        "details": "1000 normal customers checked",
+        "status": "[PASS]"
+      }
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

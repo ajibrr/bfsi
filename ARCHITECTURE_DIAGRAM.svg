@@ -1,0 +1,292 @@
+<svg viewBox="0 0 1200 1400" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      .bronze-bg { fill: #FFD700; }
+      .silver-bg { fill: #87CEEB; }
+      .gold-bg { fill: #DDA0DD; }
+      .quarantine-bg { fill: #FF6B6B; }
+      .box-border { stroke: #333; stroke-width: 2; }
+      .title-text { font-size: 24px; font-weight: bold; fill: #333; }
+      .subtitle-text { font-size: 14px; fill: #555; }
+      .detail-text { font-size: 12px; fill: #666; }
+      .arrow { stroke: #333; stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+      .sync-box { fill: #90EE90; stroke: #333; stroke-width: 2; }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <polygon points="0 0, 10 3, 0 6" fill="#333" />
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="600" y="40" class="title-text" text-anchor="middle">BFSI Medallion Architecture - Complete Data Flow</text>
+
+  <!-- START -->
+  <g>
+    <circle cx="600" cy="100" r="30" fill="#90EE90" stroke="#333" stroke-width="2"/>
+    <text x="600" y="105" class="detail-text" text-anchor="middle" font-weight="bold">START</text>
+  </g>
+  <path d="M 600 130 L 600 160" class="arrow"/>
+
+  <!-- BRONZE LAYER -->
+  <rect x="50" y="160" width="1100" height="280" fill="none" stroke="#FFD700" stroke-width="3" stroke-dasharray="5,5" rx="10"/>
+  <text x="70" y="185" class="title-text">🟡 BRONZE LAYER - RAW DATA INGESTION (PARALLEL)</text>
+
+  <!-- Parallel Gateway -->
+  <g>
+    <circle cx="600" cy="220" r="20" fill="#FFE4B5" stroke="#333" stroke-width="2"/>
+    <text x="600" y="225" class="detail-text" text-anchor="middle">||</text>
+  </g>
+
+  <!-- Bronze Tasks -->
+  <g id="bronze-tasks">
+    <!-- Task 1 -->
+    <rect x="80" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="150" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">01. Customers</text>
+    <text x="150" y="290" class="detail-text" text-anchor="middle">Read CSV</text>
+    <text x="150" y="305" class="detail-text" text-anchor="middle">Add Metadata</text>
+    <text x="150" y="320" class="detail-text" text-anchor="middle">Schema Check</text>
+
+    <!-- Task 2 -->
+    <rect x="240" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="310" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">02. Accounts</text>
+    <text x="310" y="290" class="detail-text" text-anchor="middle">Format Detect</text>
+    <text x="310" y="305" class="detail-text" text-anchor="middle">Validate</text>
+    <text x="310" y="320" class="detail-text" text-anchor="middle">Write Raw</text>
+
+    <!-- Task 3 -->
+    <rect x="400" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="470" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">03. Transactions</text>
+    <text x="470" y="290" class="detail-text" text-anchor="middle">High Volume</text>
+    <text x="470" y="305" class="detail-text" text-anchor="middle">Coalesce(100)</text>
+    <text x="470" y="320" class="detail-text" text-anchor="middle">Optimize</text>
+
+    <!-- Task 4 -->
+    <rect x="560" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="630" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">04. Policies</text>
+    <text x="630" y="290" class="detail-text" text-anchor="middle">Read Source</text>
+    <text x="630" y="305" class="detail-text" text-anchor="middle">Metadata</text>
+    <text x="630" y="320" class="detail-text" text-anchor="middle">Store Raw</text>
+
+    <!-- Task 5 -->
+    <rect x="720" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="790" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">05. Claims</text>
+    <text x="790" y="290" class="detail-text" text-anchor="middle">Parse</text>
+    <text x="790" y="305" class="detail-text" text-anchor="middle">Validate</text>
+    <text x="790" y="320" class="detail-text" text-anchor="middle">Archive</text>
+
+    <!-- Task 6 -->
+    <rect x="880" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="950" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">06. Providers</text>
+    <text x="950" y="290" class="detail-text" text-anchor="middle">Reference Data</text>
+    <text x="950" y="305" class="detail-text" text-anchor="middle">No Partition</text>
+    <text x="950" y="320" class="detail-text" text-anchor="middle">Small Table</text>
+
+    <!-- Task 7 -->
+    <rect x="1040" y="250" width="140" height="80" class="bronze-bg box-border" rx="5"/>
+    <text x="1110" y="270" class="subtitle-text" text-anchor="middle" font-weight="bold">07. Events</text>
+    <text x="1110" y="290" class="detail-text" text-anchor="middle">Event Stream</text>
+    <text x="1110" y="305" class="detail-text" text-anchor="middle">Append Only</text>
+    <text x="1110" y="320" class="detail-text" text-anchor="middle">Immutable</text>
+  </g>
+
+  <!-- Bronze Output -->
+  <rect x="300" y="350" width="600" height="60" class="sync-box box-border" rx="5"/>
+  <text x="600" y="375" class="subtitle-text" text-anchor="middle" font-weight="bold">✓ BRONZE COMPLETE - All 7 entities synchronized</text>
+  <text x="600" y="395" class="detail-text" text-anchor="middle">bronze.raw_customers | bronze.raw_accounts | bronze.raw_transactions | ...</text>
+
+  <!-- Arrow to Silver -->
+  <path d="M 600 410 L 600 440" class="arrow" stroke-width="3"/>
+
+  <!-- SILVER LAYER -->
+  <rect x="50" y="440" width="1100" height="320" fill="none" stroke="#87CEEB" stroke-width="3" stroke-dasharray="5,5" rx="10"/>
+  <text x="70" y="465" class="title-text">🔵 SILVER LAYER - TRANSFORMATION + VALIDATION + QUARANTINE (PARALLEL)</text>
+
+  <!-- Parallel Gateway -->
+  <g>
+    <circle cx="600" cy="500" r="20" fill="#B0E0E6" stroke="#333" stroke-width="2"/>
+    <text x="600" y="505" class="detail-text" text-anchor="middle">||</text>
+  </g>
+
+  <!-- Silver Tasks -->
+  <g id="silver-tasks">
+    <rect x="80" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="150" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="150" y="568" class="detail-text" text-anchor="middle">Customers</text>
+    <text x="150" y="583" class="detail-text" text-anchor="middle">SCD Type 2</text>
+    <text x="150" y="598" class="detail-text" text-anchor="middle">15 Rules</text>
+    <text x="150" y="613" class="detail-text" text-anchor="middle">Compute KPIs</text>
+
+    <rect x="240" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="310" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="310" y="568" class="detail-text" text-anchor="middle">Accounts</text>
+    <text x="310" y="583" class="detail-text" text-anchor="middle">Dedup</text>
+    <text x="310" y="598" class="detail-text" text-anchor="middle">12 Rules</text>
+    <text x="310" y="613" class="detail-text" text-anchor="middle">FK Check</text>
+
+    <rect x="400" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="470" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="470" y="568" class="detail-text" text-anchor="middle">Transactions</text>
+    <text x="470" y="583" class="detail-text" text-anchor="middle">14 Rules</text>
+    <text x="470" y="598" class="detail-text" text-anchor="middle">Coalesce</text>
+    <text x="470" y="613" class="detail-text" text-anchor="middle">High Volume</text>
+
+    <rect x="560" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="630" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="630" y="568" class="detail-text" text-anchor="middle">Policies</text>
+    <text x="630" y="583" class="detail-text" text-anchor="middle">10 Rules</text>
+    <text x="630" y="598" class="detail-text" text-anchor="middle">Date Range</text>
+    <text x="630" y="613" class="detail-text" text-anchor="middle">Logic</text>
+
+    <rect x="720" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="790" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="790" y="568" class="detail-text" text-anchor="middle">Claims</text>
+    <text x="790" y="583" class="detail-text" text-anchor="middle">10 Rules</text>
+    <text x="790" y="598" class="detail-text" text-anchor="middle">JOIN Policies</text>
+    <text x="790" y="613" class="detail-text" text-anchor="middle">Compute Ratios</text>
+
+    <rect x="880" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="950" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="950" y="568" class="detail-text" text-anchor="middle">Providers</text>
+    <text x="950" y="583" class="detail-text" text-anchor="middle">6 Rules</text>
+    <text x="950" y="598" class="detail-text" text-anchor="middle">Reference</text>
+    <text x="950" y="613" class="detail-text" text-anchor="middle">No Partition</text>
+
+    <rect x="1040" y="530" width="140" height="90" class="silver-bg box-border" rx="5"/>
+    <text x="1110" y="550" class="subtitle-text" text-anchor="middle" font-weight="bold">Transform</text>
+    <text x="1110" y="568" class="detail-text" text-anchor="middle">Events</text>
+    <text x="1110" y="583" class="detail-text" text-anchor="middle">8 Rules</text>
+    <text x="1110" y="598" class="detail-text" text-anchor="middle">Append Only</text>
+    <text x="1110" y="613" class="detail-text" text-anchor="middle">Log</text>
+  </g>
+
+  <!-- Silver Output - Valid -->
+  <rect x="100" y="650" width="430" height="70" class="box-border" fill="#E0FFFF" rx="5"/>
+  <text x="315" y="675" class="subtitle-text" text-anchor="middle" font-weight="bold">📦 VALID DATA</text>
+  <text x="315" y="695" class="detail-text" text-anchor="middle">silver.customers | silver.accounts | silver.transactions | ...</text>
+
+  <!-- Silver Output - Quarantine -->
+  <rect x="670" y="650" width="380" height="70" class="quarantine-bg box-border" rx="5"/>
+  <text x="860" y="675" class="subtitle-text" text-anchor="middle" font-weight="bold">🚫 QUARANTINE (INVALID)</text>
+  <text x="860" y="695" class="detail-text" text-anchor="middle">silver.QUARANTINE.customers | silver.QUARANTINE.accounts | ...</text>
+
+  <!-- Arrow to Gold -->
+  <path d="M 315 720 L 400 750" class="arrow" stroke-width="3"/>
+  <path d="M 860 720 L 860 750" class="arrow" stroke-width="2" stroke-dasharray="5,5"/>
+
+  <!-- GOLD LAYER -->
+  <rect x="50" y="750" width="1100" height="280" fill="none" stroke="#DDA0DD" stroke-width="3" stroke-dasharray="5,5" rx="10"/>
+  <text x="70" y="775" class="title-text">💜 GOLD LAYER - ANALYTICS & KPIs (PARALLEL)</text>
+
+  <!-- Parallel Gateway -->
+  <g>
+    <circle cx="400" cy="810" r="20" fill="#FFE4F5" stroke="#333" stroke-width="2"/>
+    <text x="400" y="815" class="detail-text" text-anchor="middle">||</text>
+  </g>
+
+  <!-- Gold Tasks -->
+  <g id="gold-tasks">
+    <rect x="100" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="165" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Customer 360</text>
+    <text x="165" y="875" class="detail-text" text-anchor="middle">25 KPIs</text>
+    <text x="165" y="890" class="detail-text" text-anchor="middle">Lifecycle</text>
+    <text x="165" y="905" class="detail-text" text-anchor="middle">Financial</text>
+    <text x="165" y="920" class="detail-text" text-anchor="middle">Risk</text>
+
+    <rect x="250" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="315" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Account Health</text>
+    <text x="315" y="875" class="detail-text" text-anchor="middle">15 KPIs</text>
+    <text x="315" y="890" class="detail-text" text-anchor="middle">Balance</text>
+    <text x="315" y="905" class="detail-text" text-anchor="middle">Activity</text>
+    <text x="315" y="920" class="detail-text" text-anchor="middle">Concentration</text>
+
+    <rect x="400" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="465" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Policy Analytics</text>
+    <text x="465" y="875" class="detail-text" text-anchor="middle">18 KPIs</text>
+    <text x="465" y="890" class="detail-text" text-anchor="middle">Coverage</text>
+    <text x="465" y="905" class="detail-text" text-anchor="middle">Claims</text>
+    <text x="465" y="920" class="detail-text" text-anchor="middle">Risk Score</text>
+
+    <rect x="550" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="615" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Fraud Detection</text>
+    <text x="615" y="875" class="detail-text" text-anchor="middle">16 KPIs</text>
+    <text x="615" y="890" class="detail-text" text-anchor="middle">Velocity</text>
+    <text x="615" y="905" class="detail-text" text-anchor="middle">Amount</text>
+    <text x="615" y="920" class="detail-text" text-anchor="middle">Geographic</text>
+
+    <rect x="700" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="765" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Claims Analysis</text>
+    <text x="765" y="875" class="detail-text" text-anchor="middle">12 KPIs</text>
+    <text x="765" y="890" class="detail-text" text-anchor="middle">Funnel</text>
+    <text x="765" y="905" class="detail-text" text-anchor="middle">Processing</text>
+    <text x="765" y="920" class="detail-text" text-anchor="middle">Financial</text>
+
+    <rect x="850" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="915" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Compliance</text>
+    <text x="915" y="875" class="detail-text" text-anchor="middle">15 KPIs</text>
+    <text x="915" y="890" class="detail-text" text-anchor="middle">KYC</text>
+    <text x="915" y="905" class="detail-text" text-anchor="middle">AML</text>
+    <text x="915" y="920" class="detail-text" text-anchor="middle">Regulatory</text>
+
+    <rect x="1000" y="840" width="130" height="85" class="gold-bg box-border" rx="5"/>
+    <text x="1065" y="858" class="subtitle-text" text-anchor="middle" font-weight="bold">Segmentation</text>
+    <text x="1065" y="875" class="detail-text" text-anchor="middle">20 KPIs</text>
+    <text x="1065" y="890" class="detail-text" text-anchor="middle">Value</text>
+    <text x="1065" y="905" class="detail-text" text-anchor="middle">Behavior</text>
+    <text x="1065" y="920" class="detail-text" text-anchor="middle">Opportunity</text>
+  </g>
+
+  <!-- Gold Sync -->
+  <rect x="300" y="950" width="600" height="60" class="sync-box box-border" rx="5"/>
+  <text x="600" y="975" class="subtitle-text" text-anchor="middle" font-weight="bold">✓ GOLD COMPLETE - 111 Total KPIs Generated</text>
+  <text x="600" y="995" class="detail-text" text-anchor="middle">gold.customer_360_master | gold.account_health_metrics | gold.policy_analytics | ...</text>
+
+  <!-- Arrow to Outputs -->
+  <path d="M 600 1010 L 600 1040" class="arrow" stroke-width="3"/>
+
+  <!-- FINAL OUTPUTS -->
+  <g>
+    <rect x="100" y="1040" width="300" height="100" fill="#98FB98" stroke="#333" stroke-width="2" rx="5"/>
+    <text x="250" y="1065" class="subtitle-text" text-anchor="middle" font-weight="bold">📈 Executive Dashboard</text>
+    <text x="250" y="1085" class="detail-text" text-anchor="middle">Real-time KPI Visualization</text>
+    <text x="250" y="1105" class="detail-text" text-anchor="middle">Decision Support Data</text>
+    <text x="250" y="1125" class="detail-text" text-anchor="middle">Interactive Reports</text>
+
+    <rect x="450" y="1040" width="300" height="100" fill="#98FB98" stroke="#333" stroke-width="2" rx="5"/>
+    <text x="600" y="1065" class="subtitle-text" text-anchor="middle" font-weight="bold">📋 Audit & Logging</text>
+    <text x="600" y="1085" class="detail-text" text-anchor="middle">Pipeline Execution Logs</text>
+    <text x="600" y="1105" class="detail-text" text-anchor="middle">Quality Metrics</text>
+    <text x="600" y="1125" class="detail-text" text-anchor="middle">Compliance Documentation</text>
+
+    <rect x="800" y="1040" width="300" height="100" fill="#98FB98" stroke="#333" stroke-width="2" rx="5"/>
+    <text x="950" y="1065" class="subtitle-text" text-anchor="middle" font-weight="bold">✅ QA & Monitoring</text>
+    <text x="950" y="1085" class="detail-text" text-anchor="middle">Data Quality Metrics</text>
+    <text x="950" y="1105" class="detail-text" text-anchor="middle">Quarantine Tracking</text>
+    <text x="950" y="1125" class="detail-text" text-anchor="middle">SLA Monitoring</text>
+  </g>
+
+  <!-- Arrow to END -->
+  <path d="M 250 1140 L 250 1200 M 600 1140 L 600 1200 M 950 1140 L 950 1200" class="arrow" stroke-width="2"/>
+
+  <!-- END -->
+  <g>
+    <circle cx="600" cy="1250" r="30" fill="#90EE90" stroke="#333" stroke-width="2"/>
+    <text x="600" y="1255" class="detail-text" text-anchor="middle" font-weight="bold">END</text>
+  </g>
+
+  <!-- Legend -->
+  <text x="50" y="1350" class="subtitle-text" font-weight="bold">Color Legend:</text>
+  <rect x="50" y="1360" width="20" height="20" class="bronze-bg box-border"/>
+  <text x="80" y="1375" class="detail-text">Bronze (Raw Data)</text>
+
+  <rect x="300" y="1360" width="20" height="20" class="silver-bg box-border"/>
+  <text x="330" y="1375" class="detail-text">Silver (Clean & Validate)</text>
+
+  <rect x="550" y="1360" width="20" height="20" class="gold-bg box-border"/>
+  <text x="580" y="1375" class="detail-text">Gold (Analytics)</text>
+
+  <rect x="800" y="1360" width="20" height="20" class="quarantine-bg box-border"/>
+  <text x="830" y="1375" class="detail-text">Quarantine (Invalid Records)</text>
+
+  <rect x="1050" y="1360" width="20" height="20" class="sync-box box-border"/>
+  <text x="1080" y="1375" class="detail-text">Sync (Synchronization Gate)</text>
+</svg>

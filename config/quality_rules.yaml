@@ -1,0 +1,7 @@
+rules:
+  null_checks:
+    - table: customers
+      columns: [customer_id]
+  uniqueness:
+    - table: accounts
+      columns: [account_id]

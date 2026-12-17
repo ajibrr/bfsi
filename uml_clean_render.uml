@@ -1,0 +1,426 @@
+@startuml BFSI_Medallion_Architecture_Complete
+!define BRONZE #FFD700
+!define SILVER #87CEEB
+!define GOLD #DDA0DD
+!define QUARANTINE #FF6B6B
+!define QA #90EE90
+!define OUTPUT #F0E68C
+
+skinparam backgroundColor #FFFFFF
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #333333
+skinparam arrowColor #333333
+skinparam padding 80
+skinparam linetype ortho
+skinparam ranksep 200
+skinparam nodesep 150
+skinparam shadowing false
+
+title BFSI MEDALLION ARCHITECTURE - COMPLETE DATA FLOW\nAll Layers: Bronze -> Silver -> Gold with Quarantine & QA Tracking
+
+' ============================================================================
+' LAYER 0: START
+' ============================================================================
+package "PIPELINE START" {
+    class START_PIPELINE {
+        **🟢 START**
+        ---
+        Daily Pipeline Execution
+    }
+}
+
+' ============================================================================
+' LAYER 1: BRONZE LAYER - RAW DATA INGESTION
+' ============================================================================
+package "🟡 BRONZE LAYER - RAW DATA INGESTION (PARALLEL)" {
+    class BronzeParallel {
+        **Parallel Gateway**
+        ---
+        Distribute to 7 ingestion tasks
+    }
+
+    class BronzeCustomers {
+        **01. Ingest Customers**
+        ---
+        Read CSV → Add Metadata
+        Schema Validation → Write Raw
+    }
+
+    class BronzeAccounts {
+        **02. Ingest Accounts**
+        ---
+        Read Source → Detect Format
+        Add Metadata → Store Raw
+    }
+
+    class BronzeTransactions {
+        **03. Ingest Transactions**
+        ---
+        High-Volume Data Processing
+        Format Detection → Partition
+    }
+
+    class BronzePolicies {
+        **04. Ingest Policies**
+        ---
+        Read Source → Schema Check
+        Add Metadata → Raw Storage
+    }
+
+    class BronzeClaims {
+        **05. Ingest Claims**
+        ---
+        Read Source → Validate Schema
+        Add Metadata → Store
+    }
+
+    class BronzeProviders {
+        **06. Ingest Providers**
+        ---
+        Reference Data Ingestion
+        Schema Validation → Store
+    }
+
+    class BronzeEvents {
+        **07. Ingest Events**
+        ---
+        Event Stream Processing
+        Parse & Store Immutable Log
+    }
+
+    class BronzeSynchronize {
+        **✓ Bronze Complete**
+        ---
+        All 7 entities synchronized
+        Ready for Silver layer
+    }
+
+    class BronzeOutput {
+        **📦 BRONZE OUTPUT**
+        ---
+        bronze.raw_customers
+        bronze.raw_accounts
+        bronze.raw_transactions
+        bronze.raw_policies
+        bronze.raw_claims
+        bronze.raw_providers
+        bronze.raw_events
+        ---
+        Immutable Archive
+    }
+}
+
+' ============================================================================
+' LAYER 2: SILVER LAYER - TRANSFORMATION & VALIDATION
+' ============================================================================
+package "🔵 SILVER LAYER - TRANSFORMATION + VALIDATION + QUARANTINE (PARALLEL)" {
+    class SilverParallel {
+        **Parallel Gateway**
+        ---
+        Distribute to 7 transformations
+    }
+
+    class SilverCustomers {
+        **Transform Customers**
+        ---
+        Clean → Deduplicate
+        Full Validation (15 rules)
+        SCD Type 2 MERGE Logic
+        Compute KPIs
+    }
+
+    class SilverAccounts {
+        **Transform Accounts**
+        ---
+        Clean → Deduplicate
+        Full Validation (12 rules)
+        Referential Integrity Check
+        Compute Metrics
+    }
+
+    class SilverTransactions {
+        **Transform Transactions**
+        ---
+        Clean → Deduplicate
+        Full Validation (14 rules)
+        Coalesce to 100 partitions
+        High-Volume Optimization
+    }
+
+    class SilverPolicies {
+        **Transform Policies**
+        ---
+        Clean → Deduplicate
+        Full Validation (10 rules)
+        Compute Policy KPIs
+        Date Range Logic
+    }
+
+    class SilverClaims {
+        **Transform Claims**
+        ---
+        Clean → Deduplicate
+        Full Validation (10 rules)
+        JOIN with Policies
+        Compute Ratios
+    }
+
+    class SilverProviders {
+        **Transform Providers**
+        ---
+        Clean → Deduplicate
+        Full Validation (6 rules)
+        Reference Table (No Partitioning)
+    }
+
+    class SilverEvents {
+        **Transform Events**
+        ---
+        Clean → Deduplicate
+        Full Validation (8 rules)
+        APPEND-ONLY Immutable Log
+        Extract Date Components
+    }
+
+    class SilverSynchronize {
+        **✓ Silver Complete**
+        ---
+        All 7 transformations synchronized
+        Validation complete
+    }
+
+    class SilverOutput {
+        **📦 SILVER OUTPUT (VALID DATA)**
+        ---
+        silver.customers (SCD Type 2)
+        silver.accounts
+        silver.transactions
+        silver.policies
+        silver.claims
+        silver.providers
+        silver.events
+        ---
+        Cleaned, Validated, Transformed
+    }
+
+    class SilverQuarantine {
+        **🚫 SILVER QUARANTINE (INVALID)**
+        ---
+        silver.QUARANTINE.customers
+        silver.QUARANTINE.accounts
+        silver.QUARANTINE.transactions
+        silver.QUARANTINE.policies
+        silver.QUARANTINE.claims
+        silver.QUARANTINE.providers
+        silver.QUARANTINE.events
+        ---
+        Invalid records with audit trail
+        Reason, Timestamp, Status
+    }
+}
+
+' ============================================================================
+' LAYER 3: GOLD LAYER - ANALYTICS & KPIs
+' ============================================================================
+package "💜 GOLD LAYER - ANALYTICS & KPIs (PARALLEL)" {
+    class GoldParallel {
+        **Parallel Gateway**
+        ---
+        Distribute to 7 analytics tasks
+    }
+
+    class GoldCustomer360 {
+        **Customer 360 Master**
+        ---
+        25 KPIs: Lifecycle, Financial,
+        Claims, Risk, Engagement Metrics
+    }
+
+    class GoldAccountHealth {
+        **Account Health Metrics**
+        ---
+        15 KPIs: Balance Trends,
+        Activity Analysis, Concentration
+    }
+
+    class GoldPolicyAnalytics {
+        **Policy Analytics**
+        ---
+        18 KPIs: Coverage, Claims,
+        Risk Scoring, Lapse Prediction
+    }
+
+    class GoldFraudDetection {
+        **Fraud Detection Scoring**
+        ---
+        16 KPIs: Velocity, Amount,
+        Geographic, Merchant Anomalies
+    }
+
+    class GoldClaimsAnalysis {
+        **Claims & Loss Analysis**
+        ---
+        12 KPIs: Funnel, Processing,
+        Financial, Loss Ratio Trends
+    }
+
+    class GoldCompliance {
+        **Regulatory Compliance**
+        ---
+        15 KPIs: KYC Tracking,
+        AML Metrics, Regulatory Status
+    }
+
+    class GoldSegmentation {
+        **Customer Segmentation**
+        ---
+        20 KPIs: Value, Behavior,
+        Risk, Opportunity Segments
+    }
+
+    class GoldSynchronize {
+        **✓ Gold Complete**
+        ---
+        All 7 analytics synchronized
+        111 Total KPIs Generated
+    }
+
+    class GoldOutput {
+        **📊 GOLD OUTPUT (111 KPIs)**
+        ---
+        gold.customer_360_master
+        gold.account_health_metrics
+        gold.policy_analytics
+        gold.fraud_detection_scores
+        gold.claims_analysis
+        gold.compliance_metrics
+        gold.customer_segments
+        ---
+        Business Intelligence Ready
+    }
+}
+
+' ============================================================================
+' LAYER 4: FINAL OUTPUTS
+' ============================================================================
+package "🎯 FINAL OUTPUTS & MONITORING" {
+    class Dashboard {
+        **📈 Executive Dashboard**
+        ---
+        Real-time KPI Visualization
+        Decision Support Data
+    }
+
+    class Audit {
+        **📋 Audit & Logging**
+        ---
+        Quality Metrics Tracking
+        Compliance Documentation
+    }
+
+    class QATracking {
+        **✅ Quality Assurance**
+        ---
+        Data Quality Metrics
+        Validation Reports
+        Quarantine Tracking
+        Compliance Logs
+    }
+
+    class END_PIPELINE {
+        **🟢 END - PIPELINE COMPLETE**
+        ---
+        All data validated, transformed,
+        and ready for analytics
+    }
+}
+
+' ============================================================================
+' RELATIONSHIPS: START → BRONZE
+' ============================================================================
+START_PIPELINE --> BronzeParallel: START
+
+BronzeParallel --> BronzeCustomers: distribute
+BronzeParallel --> BronzeAccounts: distribute
+BronzeParallel --> BronzeTransactions: distribute
+BronzeParallel --> BronzePolicies: distribute
+BronzeParallel --> BronzeClaims: distribute
+BronzeParallel --> BronzeProviders: distribute
+BronzeParallel --> BronzeEvents: distribute
+
+BronzeCustomers --> BronzeSynchronize: ✓
+BronzeAccounts --> BronzeSynchronize: ✓
+BronzeTransactions --> BronzeSynchronize: ✓
+BronzePolicies --> BronzeSynchronize: ✓
+BronzeClaims --> BronzeSynchronize: ✓
+BronzeProviders --> BronzeSynchronize: ✓
+BronzeEvents --> BronzeSynchronize: ✓
+
+BronzeSynchronize --> BronzeOutput: finalize
+
+' ============================================================================
+' RELATIONSHIPS: BRONZE → SILVER
+' ============================================================================
+BronzeOutput --> SilverParallel: READ\n(Raw Data)
+
+SilverParallel --> SilverCustomers: distribute
+SilverParallel --> SilverAccounts: distribute
+SilverParallel --> SilverTransactions: distribute
+SilverParallel --> SilverPolicies: distribute
+SilverParallel --> SilverClaims: distribute
+SilverParallel --> SilverProviders: distribute
+SilverParallel --> SilverEvents: distribute
+
+SilverCustomers --> SilverSynchronize: ✓
+SilverAccounts --> SilverSynchronize: ✓
+SilverTransactions --> SilverSynchronize: ✓
+SilverPolicies --> SilverSynchronize: ✓
+SilverClaims --> SilverSynchronize: ✓
+SilverProviders --> SilverSynchronize: ✓
+SilverEvents --> SilverSynchronize: ✓
+
+SilverSynchronize --> SilverOutput: VALID RECORDS
+SilverSynchronize --> SilverQuarantine: INVALID RECORDS
+
+' ============================================================================
+' RELATIONSHIPS: SILVER → GOLD
+' ============================================================================
+SilverOutput --> GoldParallel: READ\n(Validated Data)
+SilverQuarantine --> QATracking: TRACK\n(Quarantine)
+
+GoldParallel --> GoldCustomer360: distribute
+GoldParallel --> GoldAccountHealth: distribute
+GoldParallel --> GoldPolicyAnalytics: distribute
+GoldParallel --> GoldFraudDetection: distribute
+GoldParallel --> GoldClaimsAnalysis: distribute
+GoldParallel --> GoldCompliance: distribute
+GoldParallel --> GoldSegmentation: distribute
+
+GoldCustomer360 --> GoldSynchronize: ✓
+GoldAccountHealth --> GoldSynchronize: ✓
+GoldPolicyAnalytics --> GoldSynchronize: ✓
+GoldFraudDetection --> GoldSynchronize: ✓
+GoldClaimsAnalysis --> GoldSynchronize: ✓
+GoldCompliance --> GoldSynchronize: ✓
+GoldSegmentation --> GoldSynchronize: ✓
+
+GoldSynchronize --> GoldOutput: finalize
+
+' ============================================================================
+' RELATIONSHIPS: GOLD → FINAL
+' ============================================================================
+GoldOutput --> Dashboard: READ\n(KPI Data)
+GoldOutput --> Audit: LOG\n(Metrics)
+GoldOutput --> QATracking: TRACK\n(Quality)
+
+Dashboard --> END_PIPELINE: ✓
+Audit --> END_PIPELINE: ✓
+QATracking --> END_PIPELINE: ✓
+
+' ============================================================================
+' QUALITY ASSURANCE TRACKING (DASHED LINES)
+' ============================================================================
+BronzeOutput -.-> QATracking: MONITOR\n(Quality)
+SilverOutput -.-> QATracking: MONITOR\n(Quality)
+
+@enduml

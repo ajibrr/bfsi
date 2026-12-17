@@ -1,0 +1,5 @@
+{
+  "name": "bfsi-data-pipeline",
+  "schedule": "0 2 * * *",
+  "timeout_seconds": 3600
+}

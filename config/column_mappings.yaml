@@ -1,0 +1,7 @@
+entities:
+  customers:
+    source_columns: [customer_id, first_name, last_name, email]
+    target_columns: [customer_id, first_name, last_name, email]
+  accounts:
+    source_columns: [account_id, customer_id, balance]
+    target_columns: [account_id, customer_id, balance]
