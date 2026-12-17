@@ -6,19 +6,12 @@
 # MAGIC **Target:** `silver.accounts` + `silver.QUARANTINE.accounts`
 
 import json
-# logging via AuditLogger
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 @dataclass
 class SilverConfig:
@@ -35,23 +28,18 @@ class SilverConfig:
             self.valid_statuses = ['Active', 'Inactive', 'Closed']
 
 config = SilverConfig()
-logger.info(f"Configuration: {config}")
 
 # COMMAND ----------
 
 try:
-    logger.info(f"Reading from {config.bronze_table}...")
     df = spark.table(config.bronze_table)
     row_count = df.count()
-    logger.info(f"✅ Read {row_count} records")
 except Exception as e:
-    logger.error(f"Failed to read bronze: {str(e)}")
     raise
 
 # COMMAND ----------
 
 def clean_data(df: DataFrame) -> DataFrame:
-    logger.info("Cleaning data...")
     return df \
         .withColumn("account_id", F.trim(F.col("account_id"))) \
         .withColumn("customer_id", F.trim(F.col("customer_id"))) \
@@ -60,26 +48,21 @@ def clean_data(df: DataFrame) -> DataFrame:
         .withColumn("status", F.trim(F.col("status")))
 
 cleaned_df = clean_data(df)
-logger.info("✅ Data cleaned")
 
 # COMMAND ----------
 
 def deduplicate(df: DataFrame, key: str) -> DataFrame:
-    logger.info(f"Deduplicating by {key}...")
     total_before = df.count()
     df_dedup = df.dropDuplicates([key])
     total_after = df_dedup.count()
     if total_after < total_before:
-        logger.warning(f"Removed {total_before - total_after} duplicates")
     return df_dedup
 
 deduped_df = deduplicate(cleaned_df, "account_id")
-logger.info(f"After dedup: {deduped_df.count()} records")
 
 # COMMAND ----------
 
 def validate_critical_nulls(df: DataFrame) -> dict:
-    logger.info("Validating critical columns...")
     results = {}
     for col in ["account_id", "customer_id"]:
         nulls = df.filter(F.col(col).isNull()).count()
@@ -87,22 +70,18 @@ def validate_critical_nulls(df: DataFrame) -> dict:
     return results
 
 def validate_balance(df: DataFrame) -> dict:
-    logger.info("Validating balance...")
     invalid = df.filter(F.col("balance") < 0).count()
     return {'invalid_negative': int(invalid)}
 
 def validate_type(df: DataFrame, config: SilverConfig) -> dict:
-    logger.info("Validating type...")
     invalid = df.filter(~F.col('account_type').isin(config.valid_account_types)).count()
     return {'invalid_type': int(invalid)}
 
 def validate_status(df: DataFrame, config: SilverConfig) -> dict:
-    logger.info("Validating status...")
     invalid = df.filter(~F.col('status').isin(config.valid_statuses)).count()
     return {'invalid_status': int(invalid)}
 
 def validate_dates(df: DataFrame) -> dict:
-    logger.info("Validating dates...")
     future_dates = df.filter(F.col("opened_date") > F.current_date()).count()
     return {'future_dates': int(future_dates)}
 
@@ -112,12 +91,9 @@ type_validation = validate_type(deduped_df, config)
 status_validation = validate_status(deduped_df, config)
 date_validation = validate_dates(deduped_df)
 
-logger.info("✅ Validations complete")
-
 # COMMAND ----------
 
 def identify_quarantine_records(df: DataFrame, config: SilverConfig) -> DataFrame:
-    logger.info("Identifying quarantine records...")
     quarantine_condition = \
         F.col('account_id').isNull() | \
         F.col('customer_id').isNull() | \
@@ -132,11 +108,9 @@ def identify_quarantine_records(df: DataFrame, config: SilverConfig) -> DataFram
         .withColumn("quarantine_status", F.lit("PENDING_REVIEW"))
 
     count = quarantine_df.count()
-    logger.info(f"Identified {count} records for quarantine")
     return quarantine_df
 
 def get_valid_records(df: DataFrame, config: SilverConfig) -> DataFrame:
-    logger.info("Extracting valid records...")
     valid_condition = \
         F.col('account_id').isNotNull() & \
         F.col('customer_id').isNotNull() & \
@@ -147,7 +121,6 @@ def get_valid_records(df: DataFrame, config: SilverConfig) -> DataFrame:
 
     valid_df = df.filter(valid_condition)
     count = valid_df.count()
-    logger.info(f"Extracted {count} valid records")
     return valid_df
 
 quarantine_df = identify_quarantine_records(deduped_df, config)
@@ -155,7 +128,6 @@ valid_df = get_valid_records(deduped_df, config)
 
 quarantine_count = quarantine_df.count()
 valid_count = valid_df.count()
-logger.info(f"Data split: {valid_count} valid, {quarantine_count} quarantine")
 
 # COMMAND ----------
 
@@ -163,8 +135,6 @@ try:
     schema_name = config.target_table.split(".")[0]
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}.QUARANTINE")
-
-    logger.info(f"Writing {valid_count} valid records to {config.target_table}...")
     valid_df.write \
         .format("delta") \
         .mode("overwrite") \
@@ -173,10 +143,7 @@ try:
         .option("txnAppId", "silver_transform_accounts") \
         .saveAsTable(config.target_table)
 
-    logger.info(f"✅ Successfully written {valid_count} valid records")
-
     if quarantine_count > 0:
-        logger.info(f"Writing {quarantine_count} quarantine records to {config.quarantine_table}...")
         quarantine_df.write \
             .format("delta") \
             .mode("append") \
@@ -184,13 +151,9 @@ try:
             .option("mergeSchema", "true") \
             .option("txnAppId", "silver_quarantine_accounts") \
             .saveAsTable(config.quarantine_table)
-
-        logger.info(f"✅ Successfully written {quarantine_count} quarantine records")
     else:
-        logger.info("✅ No quarantine records")
 
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 # COMMAND ----------

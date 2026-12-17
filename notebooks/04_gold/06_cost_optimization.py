@@ -8,30 +8,15 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, lit
-
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
-
-logger.log_start(
-    job_name="Gold: Cost Optimization Analysis",
-    table_name="bfsi_catalog.gold.cost_optimization_metrics",
-    expected_records=30,
-    sla_seconds=1800
-)
 
 try:
     table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.cost_optimization_metrics").collect()[0]['cnt']
     
-    logger.log_progress("Analyzing table sizes")
     
     tables_to_analyze = [
         "bfsi_catalog.bronze.raw_customers",
@@ -42,7 +27,6 @@ try:
     metrics = []
     for table in tables_to_analyze:
         try:
-            logger.log_progress(f"Analyzing {table}")
             size_bytes = spark.sql(f"DESCRIBE EXTENDED {table}").filter(col("col_name") == "Location").collect()
             metrics.append({
                 "table_name": table,
@@ -51,12 +35,10 @@ try:
                 "optimization_recommendation": "Z-ORDER by customer_id"
             })
         except Exception as ex:
-            logger.log_progress(f"Could not analyze {table}: {ex}")
     
     df_cost = spark.createDataFrame(metrics)
     df_cost = df_cost.withColumn("analysis_date", current_date())
     
-    logger.log_progress("Writing cost metrics", df_cost.count())
     df_cost.write \
         .mode("append") \
         .format("delta") \
@@ -65,14 +47,10 @@ try:
     
     table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.cost_optimization_metrics").collect()[0]['cnt']
     
-    logger.log_success(records_processed=df_cost.count(), table_before=table_before, table_after=table_after)
     
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_cost_optimization")
 
 # COMMAND ----------
 
@@ -116,10 +94,7 @@ for table_name in gold_tables:
             "kpi_02_cost_per_month": round(monthly_cost, 2),
         })
         
-        logger.info(f"{table_name}: {size_gb:.2f} GB, ${monthly_cost:.2f}/month")
-        
     except Exception as e:
-        logger.error(f"Error analyzing {table_name}: {str(e)}")
 
 # COMMAND ----------
 

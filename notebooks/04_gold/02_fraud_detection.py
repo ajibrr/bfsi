@@ -16,39 +16,22 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime, timedelta
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, col, sum, avg, stddev, when
-
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
-
-logger.log_start(
-    job_name="Gold: Fraud Detection Scoring",
-    table_name="bfsi_catalog.gold.fraud_candidates",
-    expected_records=1000,  # Varies based on detections
-    sla_seconds=1800
-)
 
 try:
     table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.fraud_candidates").collect()[0]['cnt']
     
-    logger.log_progress("Reading transactions (last 30 days)")
     df = spark.sql("""
         SELECT * FROM bfsi_catalog.silver.transactions
         WHERE transaction_date >= date_add(current_date(), -30)
     """)
     
-    logger.log_progress("Transactions loaded", df.count())
     
-    logger.log_progress("Calculating velocity score")
     # Velocity: transactions per 24h per account
     df_velocity = spark.sql("""
         SELECT account_id, 
@@ -59,7 +42,6 @@ try:
         GROUP BY account_id, DATE(transaction_date)
     """)
     
-    logger.log_progress("Calculating amount deviation")
     # Amount: deviation from 90-day average
     df_amount = spark.sql("""
         SELECT account_id,
@@ -70,19 +52,15 @@ try:
         GROUP BY account_id
     """)
     
-    logger.log_progress("Scoring transactions")
     df_scored = df.join(df_amount, on="account_id", how="left") \
                   .withColumn("fraud_probability", 
                              (when(col("amount") > col("avg_amount") + (col("stddev_amount") * 2), 0.5)
                               .otherwise(0.0)))
     
-    logger.log_progress("Flagging suspicious transactions")
     df_flagged = df_scored.withColumn("fraud_flag", when(col("fraud_probability") > 0.6, True).otherwise(False))
     
     fraud_count = df_flagged.filter(col("fraud_flag") == True).count()
-    logger.log_progress(f"Flagged {fraud_count} potential fraud transactions")
     
-    logger.log_progress("Writing to gold", df_flagged.count())
     df_flagged.write \
         .mode("overwrite") \
         .format("delta") \
@@ -91,14 +69,10 @@ try:
     
     table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.fraud_candidates").collect()[0]['cnt']
     
-    logger.log_success(records_processed=df_flagged.count(), table_before=table_before, table_after=table_after)
     
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_fraud_detection")
 
 # COMMAND ----------
 
@@ -130,8 +104,6 @@ customers = spark.read.table(config.source_customers).filter(F.col("is_current")
 recent_txn = txn.filter(
     F.col("transaction_date") >= F.date_sub(F.current_date(), config.lookback_days)
 )
-
-logger.info(f"✅ Read {recent_txn.count()} recent transactions")
 
 # COMMAND ----------
 

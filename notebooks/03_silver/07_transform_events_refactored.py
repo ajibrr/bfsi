@@ -3,19 +3,12 @@
 # MAGIC # 07 - Transform Events (Silver) - REFACTORED (IMMUTABLE LOG)
 
 import json
-# logging via AuditLogger
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 @dataclass
 class SilverConfig:
@@ -36,18 +29,15 @@ config = SilverConfig()
 # Read
 df = spark.table(config.bronze_table)
 row_count = df.count()
-logger.info(f"✅ Read {row_count} records (IMMUTABLE LOG)")
 
 # Clean
 cleaned_df = df \
     .withColumn("event_type", F.trim(F.col("event_type"))) \
     .withColumn("entity_type", F.trim(F.lower(F.col("entity_type")))) \
     .withColumn("entity_id", F.trim(F.col("entity_id")))
-logger.info("✅ Data cleaned")
 
 # Deduplicate
 deduped_df = cleaned_df.dropDuplicates(["event_id"])
-logger.info(f"After dedup: {deduped_df.count()} records")
 
 # Validate
 null_validation = {col: {'nulls': int(deduped_df.filter(F.col(col).isNull()).count())}
@@ -55,8 +45,6 @@ null_validation = {col: {'nulls': int(deduped_df.filter(F.col(col).isNull()).cou
 type_validation = {'invalid_type': int(deduped_df.filter(~F.col('event_type').isin(config.valid_event_types)).count())}
 entity_validation = {'invalid_entity_type': int(deduped_df.filter(~F.col('entity_type').isin(config.valid_entity_types)).count())}
 timestamp_validation = {'future_timestamps': int(deduped_df.filter(F.col("event_timestamp") > F.current_timestamp()).count())}
-
-logger.info("✅ Validations complete")
 
 # Quarantine separation
 quarantine_condition = \
@@ -77,7 +65,6 @@ valid_df = deduped_df.filter(~quarantine_condition) \
 
 quarantine_count = quarantine_df.count()
 valid_count = valid_df.count()
-logger.info(f"Data split: {valid_count} valid, {quarantine_count} quarantine")
 
 # Write (APPEND-ONLY for immutable log)
 try:
@@ -94,8 +81,6 @@ try:
         .option("txnAppId", "silver_transform_events") \
         .saveAsTable(config.target_table)
 
-    logger.info(f"✅ Written {valid_count} valid records (APPEND-ONLY)")
-
     if quarantine_count > 0:
         quarantine_df.write \
             .format("delta") \
@@ -104,10 +89,8 @@ try:
             .option("mergeSchema", "true") \
             .option("txnAppId", "silver_quarantine_events") \
             .saveAsTable(config.quarantine_table)
-        logger.info(f"✅ Written {quarantine_count} quarantine records")
 
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 # Summary

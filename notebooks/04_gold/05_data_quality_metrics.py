@@ -12,45 +12,26 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, col, count, when, lit
-
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
-
-logger.log_start(
-    job_name="Gold: Data Quality Metrics",
-    table_name="bfsi_catalog.gold.quality_metrics",
-    expected_records=50,  # ~10 checks per table
-    sla_seconds=1800
-)
 
 try:
     table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.quality_metrics").collect()[0]['cnt']
     
-    logger.log_progress("Running quality checks")
     
     # Check 1: Customers
-    logger.log_progress("Checking silver.customers")
     cust_count = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.customers").collect()[0]['cnt']
     cust_nulls = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.customers WHERE customer_id IS NULL").collect()[0]['cnt']
     
     # Check 2: Accounts
-    logger.log_progress("Checking silver.accounts")
     acct_count = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.accounts").collect()[0]['cnt']
     
     # Check 3: Transactions
-    logger.log_progress("Checking silver.transactions")
     txn_count = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.transactions").collect()[0]['cnt']
     
-    logger.log_progress("Calculating quality scores")
     
     quality_data = [
         {
@@ -74,7 +55,6 @@ try:
     df_quality = spark.createDataFrame(quality_data)
     df_quality = df_quality.withColumn("check_date", current_date())
     
-    logger.log_progress("Writing quality metrics", df_quality.count())
     df_quality.write \
         .mode("append") \
         .format("delta") \
@@ -83,14 +63,10 @@ try:
     
     table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.quality_metrics").collect()[0]['cnt']
     
-    logger.log_success(records_processed=df_quality.count(), table_before=table_before, table_after=table_after)
     
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_quality_metrics")
 
 # COMMAND ----------
 
@@ -173,7 +149,6 @@ def run_quality_checks(table_name: str, pk_column: str) -> dict:
         return checks
         
     except Exception as e:
-        logger.error(f"Error checking {table_name}: {str(e)}")
         return {"table_name": table_name, "error": str(e)}
 
 # COMMAND ----------
@@ -189,7 +164,6 @@ for table_name, pk_cols in config.check_tables:
     pk_column = pk_cols[0]
     check_result = run_quality_checks(table_name, pk_column)
     all_checks.append(check_result)
-    logger.info(f"✅ Checked {table_name}: Score={check_result.get('kpi_06_quality_score', 'ERROR')}")
 
 # COMMAND ----------
 

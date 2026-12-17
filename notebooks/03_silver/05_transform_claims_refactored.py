@@ -3,19 +3,12 @@
 # MAGIC # 05 - Transform Claims (Silver) - REFACTORED
 
 import json
-# logging via AuditLogger
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 @dataclass
 class SilverConfig:
@@ -33,16 +26,13 @@ config = SilverConfig()
 # Read
 df = spark.table(config.bronze_table)
 row_count = df.count()
-logger.info(f"✅ Read {row_count} records")
 
 # Clean
 cleaned_df = df \
     .withColumn("status", F.trim(F.col("status")))
-logger.info("✅ Data cleaned")
 
 # Deduplicate
 deduped_df = cleaned_df.dropDuplicates(["claim_id"])
-logger.info(f"After dedup: {deduped_df.count()} records")
 
 # Validate
 null_validation = {col: {'nulls': int(deduped_df.filter(F.col(col).isNull()).count())}
@@ -53,8 +43,6 @@ date_validation = {
     'future_claims': int(deduped_df.filter(F.col("claim_date") > F.current_date()).count()),
     'submission_before_claim': int(deduped_df.filter(F.col("submission_date") < F.col("claim_date")).count())
 }
-
-logger.info("✅ Validations complete")
 
 # Quarantine separation
 quarantine_condition = \
@@ -75,7 +63,6 @@ valid_df = deduped_df.filter(~quarantine_condition)
 
 quarantine_count = quarantine_df.count()
 valid_count = valid_df.count()
-logger.info(f"Data split: {valid_count} valid, {quarantine_count} quarantine")
 
 # Write
 try:
@@ -91,8 +78,6 @@ try:
         .option("txnAppId", "silver_transform_claims") \
         .saveAsTable(config.target_table)
 
-    logger.info(f"✅ Written {valid_count} valid records")
-
     if quarantine_count > 0:
         quarantine_df.write \
             .format("delta") \
@@ -101,10 +86,8 @@ try:
             .option("mergeSchema", "true") \
             .option("txnAppId", "silver_quarantine_claims") \
             .saveAsTable(config.quarantine_table)
-        logger.info(f"✅ Written {quarantine_count} quarantine records")
 
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 # Summary

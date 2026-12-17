@@ -2,7 +2,7 @@
 # MAGIC %md
 # MAGIC # 01 - Ingest Customers (Bronze) - REFACTORED
 # MAGIC
-# MAGIC **Source:** `/data/raw/customers/` (CSV / JSON / Parquet)
+# MAGIC **Source:** `/Volumes/bfsi_catalog/default/bfsi_volume/raw/customers/` (CSV / JSON / Parquet)
 # MAGIC **Target:** `bronze.raw_customers` (Delta, partitioned by `load_date`)
 # MAGIC
 # MAGIC **Purpose:** Preserve raw customer data from source as-is
@@ -27,13 +27,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import DateType, StringType, StructField, StructType
 
-# MAGIC %run ../05_utilities/logging_framework
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 # COMMAND ----------
 
@@ -45,7 +39,7 @@ logger = AuditLogger(
 @dataclass
 class BronzeConfig:
     """Bronze ingestion configuration with date-aware file pattern matching"""
-    source_path: str = "/data/raw/customers/"
+    source_path: str = "/Volumes/bfsi_catalog/default/bfsi_volume/raw/customers/"
     target_table: str = "bronze.raw_customers"
     source_format: str = "auto"
     source_system: str = "customer_api_v1"
@@ -63,21 +57,33 @@ class BronzeConfig:
             return f"{entity}_*.csv"
 
 # Setup widgets
-dbutils.widgets.text("source_path", "/data/raw/customers/", "Source path")
+dbutils.widgets.text("source_path", "/Volumes/bfsi_catalog/default/bfsi_volume/raw/customers/", "Source path")
+dbutils.widgets.text("config_path", "", "Config path (optional)")
 dbutils.widgets.text("target_table", "bronze.raw_customers", "Target table")
 dbutils.widgets.text("source_format", "auto", "Source format (auto/csv/json/parquet)")
 dbutils.widgets.text("source_system", "customer_api_v1", "Source system")
 dbutils.widgets.text("read_date", "", "Read date (YYYYMMDD, blank = all files)")
 
+_source_path = dbutils.widgets.get("source_path").strip()
+_config_path = dbutils.widgets.get("config_path").strip()
+if _config_path:
+    try:
+        import yaml
+        with open(_config_path) as _f:
+            _path_cfg = yaml.safe_load(_f) or {}
+        _resolved = (_path_cfg.get("raw_paths") or {}).get("customers")
+        if _resolved:
+            _source_path = _resolved
+    except Exception:
+        pass
+
 config = BronzeConfig(
-    source_path=dbutils.widgets.get("source_path").strip(),
+    source_path=_source_path,
     target_table=dbutils.widgets.get("target_table").strip(),
     source_format=dbutils.widgets.get("source_format").strip().lower(),
     source_system=dbutils.widgets.get("source_system").strip(),
     read_date=dbutils.widgets.get("read_date").strip(),
 )
-
-logger.info(f"Configuration loaded: {config}")
 
 # COMMAND ----------
 
@@ -133,7 +139,6 @@ def detect_format_strict(path: str, explicit: str) -> str:
         raise ValueError(f"No supported format (csv/json/parquet) in: {path}")
 
     detected = list(formats_found.keys())[0]
-    logger.info(f"Format detected: {detected} ({formats_found[detected]} files)")
     return detected
 
 # COMMAND ----------
@@ -152,16 +157,12 @@ def list_matching_files(base_path: str, pattern: str) -> list:
 
         if len(matching) > 1:
             file_names = [f.name for f in matching]
-            logger.warning(f"⚠️  Found {len(matching)} matching files: {file_names}")
-            logger.warning("Reading all files - Spark will process them together")
         elif len(matching) == 0:
             raise FileNotFoundError(f"No files matching pattern: {pattern}")
         else:
-            logger.info(f"✅ Found 1 file: {matching[0].name}")
 
         return matching
     except Exception as e:
-        logger.error(f"Failed to list files: {str(e)}")
         raise
 
 # COMMAND ----------
@@ -174,7 +175,6 @@ def list_matching_files(base_path: str, pattern: str) -> list:
 def read_source(path: str, pattern: str, fmt: str, schema: StructType) -> DataFrame:
     """Read source with wildcard pattern and explicit schema"""
     full_pattern = f"{path}{pattern}"
-    logger.info(f"Reading {fmt} with pattern: {pattern}")
 
     # List matching files to log warnings
     list_matching_files(path, pattern)
@@ -192,7 +192,6 @@ def read_source(path: str, pattern: str, fmt: str, schema: StructType) -> DataFr
 
     df = reader.format(fmt).load(full_pattern)
     row_count = df.count()
-    logger.info(f"✅ Read {row_count} records from wildcard pattern")
 
     return df
 
@@ -218,7 +217,6 @@ def add_metadata(df: DataFrame, config: BronzeConfig) -> DataFrame:
 
 enriched_df = add_metadata(raw_df, config)
 row_count = enriched_df.count()
-logger.info(f"Final record count: {row_count}")
 
 # COMMAND ----------
 
@@ -229,7 +227,6 @@ logger.info(f"Final record count: {row_count}")
 
 def validate_schema(df: DataFrame) -> dict:
     """Validate schema exists and types match"""
-    logger.info("Validating schema...")
 
     results = {
         'columns_expected': [f.name for f in CUSTOMER_SCHEMA.fields],
@@ -246,19 +243,15 @@ def validate_schema(df: DataFrame) -> dict:
     results['extra_columns'] = list(actual_cols - expected_cols)
 
     if results['missing_columns']:
-        logger.warning(f"Missing columns: {results['missing_columns']}")
         results['valid'] = False
 
     if results['extra_columns']:
-        logger.warning(f"Extra columns: {results['extra_columns']}")
 
     return results
 
 try:
     schema_validation = validate_schema(enriched_df)
-    logger.info("✅ Schema validation complete")
 except Exception as e:
-    logger.error(f"Schema validation failed: {str(e)}")
     raise
 
 # COMMAND ----------
@@ -269,7 +262,6 @@ except Exception as e:
 # COMMAND ----------
 
 try:
-    logger.info(f"Writing to {config.target_table}...")
 
     schema_name = config.target_table.split(".")[0]
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
@@ -282,11 +274,7 @@ try:
         .option("txnAppId", "bronze_ingest_customers") \
         .saveAsTable(config.target_table)
 
-    logger.info(f"✅ Successfully written {row_count} records to bronze.raw_customers")
-
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
-    logger.debug(traceback.format_exc())
     raise
 
 # COMMAND ----------

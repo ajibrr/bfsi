@@ -8,30 +8,15 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, lit
-
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
-
-logger.log_start(
-    job_name="Gold: Metadata Configuration",
-    table_name="bfsi_catalog.gold.metadata_config",
-    expected_records=21,  # 7 sources * 3 schemas
-    sla_seconds=1200
-)
 
 try:
     table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.metadata_config").collect()[0]['cnt']
     
-    logger.log_progress("Building metadata configuration")
     
     metadata = [
         {
@@ -60,7 +45,6 @@ try:
     df_metadata = spark.createDataFrame(metadata)
     df_metadata = df_metadata.withColumn("updated_at", current_timestamp())
     
-    logger.log_progress("Writing metadata", df_metadata.count())
     df_metadata.write \
         .mode("overwrite") \
         .format("delta") \
@@ -69,14 +53,10 @@ try:
     
     table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.metadata_config").collect()[0]['cnt']
     
-    logger.log_success(records_processed=df_metadata.count(), table_before=table_before, table_after=table_after)
     
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_metadata_config")
 
 # COMMAND ----------
 

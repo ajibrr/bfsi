@@ -2,7 +2,7 @@
 # MAGIC %md
 # MAGIC # 02 - Ingest Accounts (Bronze) - REFACTORED
 # MAGIC
-# MAGIC **Source:** `/data/raw/accounts/` (CSV / JSON / Parquet)
+# MAGIC **Source:** `/Volumes/bfsi_catalog/default/bfsi_volume/raw/accounts/` (CSV / JSON / Parquet)
 # MAGIC **Target:** `bronze.raw_accounts` (Delta, partitioned by `load_date`)
 # MAGIC
 # MAGIC **Purpose:** Preserve raw account data from source as-is
@@ -23,20 +23,14 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import DateType, DecimalType, StringType, StructField, StructType
 
-# MAGIC %run ../05_utilities/logging_framework
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 # COMMAND ----------
 
 @dataclass
 class BronzeConfig:
     """Bronze ingestion configuration with date-aware file pattern matching"""
-    source_path: str = "/data/raw/accounts/"
+    source_path: str = "/Volumes/bfsi_catalog/default/bfsi_volume/raw/accounts/"
     target_table: str = "bronze.raw_accounts"
     source_format: str = "auto"
     source_system: str = "banking_core_v1"
@@ -51,21 +45,33 @@ class BronzeConfig:
         else:
             return f"{entity}_*.csv"
 
-dbutils.widgets.text("source_path", "/data/raw/accounts/", "Source path")
+dbutils.widgets.text("source_path", "/Volumes/bfsi_catalog/default/bfsi_volume/raw/accounts/", "Source path")
+dbutils.widgets.text("config_path", "", "Config path (optional)")
 dbutils.widgets.text("target_table", "bronze.raw_accounts", "Target table")
 dbutils.widgets.text("source_format", "auto", "Source format")
 dbutils.widgets.text("source_system", "banking_core_v1", "Source system")
 dbutils.widgets.text("read_date", "", "Read date (YYYYMMDD, blank = all files)")
 
+_source_path = dbutils.widgets.get("source_path").strip()
+_config_path = dbutils.widgets.get("config_path").strip()
+if _config_path:
+    try:
+        import yaml
+        with open(_config_path) as _f:
+            _path_cfg = yaml.safe_load(_f) or {}
+        _resolved = (_path_cfg.get("raw_paths") or {}).get("accounts")
+        if _resolved:
+            _source_path = _resolved
+    except Exception:
+        pass
+
 config = BronzeConfig(
-    source_path=dbutils.widgets.get("source_path").strip(),
+    source_path=_source_path,
     target_table=dbutils.widgets.get("target_table").strip(),
     source_format=dbutils.widgets.get("source_format").strip().lower(),
     source_system=dbutils.widgets.get("source_system").strip(),
     read_date=dbutils.widgets.get("read_date").strip(),
 )
-
-logger.info(f"Configuration: {config}")
 
 # COMMAND ----------
 
@@ -104,7 +110,6 @@ def detect_format(path: str, explicit: str) -> str:
         raise ValueError(f"Cannot determine format uniquely: {formats}")
 
     detected = list(formats.keys())[0]
-    logger.info(f"Format: {detected}")
     return detected
 
 # COMMAND ----------
@@ -116,12 +121,10 @@ def list_matching_files(base_path: str, pattern: str) -> list:
         matching = [f for f in all_files
                    if not f.name.startswith(("_", ".")) and pattern.replace("*", "") in f.name]
         if len(matching) > 1:
-            logger.warning(f"⚠️  Found {len(matching)} matching files: {[f.name for f in matching]}")
         elif len(matching) == 0:
             raise FileNotFoundError(f"No files matching pattern: {pattern}")
         return matching
     except Exception as e:
-        logger.error(f"Failed to list files: {str(e)}")
         raise
 
 # COMMAND ----------
@@ -140,7 +143,6 @@ if resolved_format == "csv":
 
 df = reader.format(resolved_format).load(full_path)
 row_count = df.count()
-logger.info(f"✅ Read {row_count} records from pattern: {file_pattern}")
 
 # COMMAND ----------
 
@@ -163,10 +165,7 @@ try:
         .option("mergeSchema", "true") \
         .option("txnAppId", "bronze_ingest_accounts") \
         .saveAsTable(config.target_table)
-
-    logger.info(f"✅ Written {row_count} records")
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 # COMMAND ----------

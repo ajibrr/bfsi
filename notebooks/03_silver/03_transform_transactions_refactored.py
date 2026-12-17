@@ -3,19 +3,12 @@
 # MAGIC # 03 - Transform Transactions (Silver) - REFACTORED (HIGH VOLUME)
 
 import json
-# logging via AuditLogger
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 @dataclass
 class SilverConfig:
@@ -30,23 +23,19 @@ class SilverConfig:
             self.valid_types = ['Debit', 'Credit']
 
 config = SilverConfig()
-logger.info(f"Configuration: {config}")
 
 # Read Bronze
 df = spark.table(config.bronze_table)
 row_count = df.count()
-logger.info(f"✅ Read {row_count} records (HIGH VOLUME)")
 
 # Clean
 cleaned_df = df \
     .withColumn("merchant_name", F.trim(F.col("merchant_name"))) \
     .withColumn("merchant_category", F.trim(F.col("merchant_category"))) \
     .withColumn("transaction_type", F.trim(F.col("transaction_type")))
-logger.info("✅ Data cleaned")
 
 # Deduplicate
 deduped_df = cleaned_df.dropDuplicates(["transaction_id"])
-logger.info(f"After dedup: {deduped_df.count()} records")
 
 # Validate
 def validate_critical_nulls(df: DataFrame) -> dict:
@@ -74,7 +63,6 @@ validations = {
     "type": validate_type(deduped_df, config),
     "dates": validate_dates(deduped_df),
 }
-logger.info("✅ Validations complete")
 
 # Quarantine separation
 quarantine_condition = \
@@ -94,7 +82,6 @@ valid_df = deduped_df.filter(~quarantine_condition)
 
 quarantine_count = quarantine_df.count()
 valid_count = valid_df.count()
-logger.info(f"Data split: {valid_count} valid, {quarantine_count} quarantine")
 
 # Write
 try:
@@ -113,8 +100,6 @@ try:
         .option("txnAppId", "silver_transform_transactions") \
         .saveAsTable(config.target_table)
 
-    logger.info(f"✅ Written {valid_count} valid records (coalesced)")
-
     if quarantine_count > 0:
         quarantine_df.write \
             .format("delta") \
@@ -123,10 +108,8 @@ try:
             .option("mergeSchema", "true") \
             .option("txnAppId", "silver_quarantine_transactions") \
             .saveAsTable(config.quarantine_table)
-        logger.info(f"✅ Written {quarantine_count} quarantine records")
 
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 # Summary

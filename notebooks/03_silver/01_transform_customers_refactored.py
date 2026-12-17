@@ -23,7 +23,6 @@
 # COMMAND ----------
 
 import json
-# logging via AuditLogger
 import traceback
 from datetime import date, datetime
 from dataclasses import dataclass
@@ -32,13 +31,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import DateType, StringType, StructField, StructType
 
-
-
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 # COMMAND ----------
 
@@ -64,7 +57,6 @@ class SilverConfig:
             self.valid_kyc_values = ['Verified', 'Pending', 'Rejected']
 
 config = SilverConfig()
-logger.info(f"Configuration: {config}")
 
 # COMMAND ----------
 
@@ -74,12 +66,9 @@ logger.info(f"Configuration: {config}")
 # COMMAND ----------
 
 try:
-    logger.info(f"Reading from {config.bronze_table}...")
     df = spark.table(config.bronze_table)
     row_count = df.count()
-    logger.info(f"✅ Read {row_count} records from bronze")
 except Exception as e:
-    logger.error(f"Failed to read bronze: {str(e)}")
     raise
 
 # COMMAND ----------
@@ -91,7 +80,6 @@ except Exception as e:
 
 def clean_data(df: DataFrame) -> DataFrame:
     """Clean and standardize data"""
-    logger.info("Cleaning data...")
 
     return df \
         .withColumn("first_name", F.trim(F.col("first_name"))) \
@@ -108,7 +96,6 @@ def clean_data(df: DataFrame) -> DataFrame:
         .withColumn("kyc_status", F.trim(F.col("kyc_status")))
 
 cleaned_df = clean_data(df)
-logger.info("✅ Data cleaned")
 
 # COMMAND ----------
 
@@ -119,21 +106,17 @@ logger.info("✅ Data cleaned")
 
 def deduplicate(df: DataFrame, key: str) -> DataFrame:
     """Remove duplicates, keep latest"""
-    logger.info(f"Deduplicating by {key}...")
 
     total_before = df.count()
     dupes = df.groupBy(key).count().filter(F.col("count") > 1).count()
 
     if dupes > 0:
-        logger.warning(f"Found {dupes} duplicate {key} values")
         df = df.dropDuplicates([key])
         total_after = df.count()
-        logger.info(f"Removed {total_before - total_after} duplicate rows")
 
     return df
 
 deduped_df = deduplicate(cleaned_df, "customer_id")
-logger.info(f"After dedup: {deduped_df.count()} records")
 
 # COMMAND ----------
 
@@ -144,7 +127,6 @@ logger.info(f"After dedup: {deduped_df.count()} records")
 
 def validate_critical_nulls(df: DataFrame, cols: list, config: SilverConfig) -> dict:
     """Check null values in critical columns"""
-    logger.info("Validating critical columns...")
     results = {}
 
     for col in cols:
@@ -157,13 +139,11 @@ def validate_critical_nulls(df: DataFrame, cols: list, config: SilverConfig) -> 
         }
 
         if nulls > 0:
-            logger.warning(f"Column {col}: {nulls} nulls ({pct}%)")
 
     return results
 
 def validate_age(df: DataFrame, config: SilverConfig) -> dict:
     """Validate customer age"""
-    logger.info("Validating age...")
     today_year = datetime.now().year
 
     invalid = df.filter(
@@ -182,13 +162,11 @@ def validate_age(df: DataFrame, config: SilverConfig) -> dict:
     }
 
     if invalid > 0:
-        logger.warning(f"Age validation: {invalid} invalid ({pct}%)")
 
     return result
 
 def validate_kyc_status(df: DataFrame, config: SilverConfig) -> dict:
     """Validate KYC status"""
-    logger.info("Validating KYC status...")
 
     invalid = df.filter(
         ~F.col('kyc_status').isin(config.valid_kyc_values) &
@@ -204,7 +182,6 @@ def validate_kyc_status(df: DataFrame, config: SilverConfig) -> dict:
     }
 
     if invalid > 0:
-        logger.warning(f"KYC validation: {invalid} invalid ({pct}%)")
 
     return result
 
@@ -219,10 +196,7 @@ try:
     null_validation = validate_critical_nulls(deduped_df, ["customer_id", "first_name", "last_name"], config)
     age_validation = validate_age(deduped_df, config)
     kyc_validation = validate_kyc_status(deduped_df, config)
-
-    logger.info("✅ All validations complete")
 except Exception as e:
-    logger.error(f"Validation failed: {str(e)}")
     raise
 
 # COMMAND ----------
@@ -234,7 +208,6 @@ except Exception as e:
 
 def identify_quarantine_records(df: DataFrame, config: SilverConfig) -> DataFrame:
     """Identify records that fail any validation"""
-    logger.info("Identifying quarantine records...")
 
     today_year = datetime.now().year
 
@@ -254,13 +227,11 @@ def identify_quarantine_records(df: DataFrame, config: SilverConfig) -> DataFram
         .withColumn("quarantine_status", F.lit("PENDING_REVIEW"))
 
     count = quarantine_df.count()
-    logger.info(f"Identified {count} records for quarantine")
 
     return quarantine_df
 
 def get_valid_records(df: DataFrame, config: SilverConfig) -> DataFrame:
     """Get records that pass all validations"""
-    logger.info("Extracting valid records...")
 
     today_year = datetime.now().year
 
@@ -276,7 +247,6 @@ def get_valid_records(df: DataFrame, config: SilverConfig) -> DataFrame:
 
     valid_df = df.filter(valid_condition)
     count = valid_df.count()
-    logger.info(f"Extracted {count} valid records")
 
     return valid_df
 
@@ -292,8 +262,6 @@ valid_df = valid_df \
 quarantine_count = quarantine_df.count()
 valid_count = valid_df.count()
 
-logger.info(f"Data split: {valid_count} valid, {quarantine_count} quarantine")
-
 # COMMAND ----------
 
 # MAGIC %md
@@ -307,7 +275,6 @@ try:
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {schema_name}.QUARANTINE")
 
     # Write valid records
-    logger.info(f"Writing {valid_count} valid records to {config.target_table}...")
     valid_df.write \
         .format("delta") \
         .mode(config.write_mode) \
@@ -316,11 +283,8 @@ try:
         .option("txnAppId", "silver_transform_customers") \
         .saveAsTable(config.target_table)
 
-    logger.info(f"✅ Successfully written {valid_count} valid records")
-
     # Write quarantine records
     if quarantine_count > 0:
-        logger.info(f"Writing {quarantine_count} quarantine records to {config.quarantine_table}...")
         quarantine_df.write \
             .format("delta") \
             .mode("append") \
@@ -328,13 +292,9 @@ try:
             .option("mergeSchema", "true") \
             .option("txnAppId", "silver_quarantine_customers") \
             .saveAsTable(config.quarantine_table)
-
-        logger.info(f"✅ Successfully written {quarantine_count} quarantine records")
     else:
-        logger.info("✅ No quarantine records")
 
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 # COMMAND ----------

@@ -34,22 +34,13 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from dataclasses import dataclass, field
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger_py = logging.getLogger("gold_customer_quarantine")
-
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 # COMMAND ----------
 
@@ -84,13 +75,11 @@ class QuarantineConfig:
             quarantine_threshold=int(dbutils.widgets.get("quarantine_threshold")),
         )
 
-
 dbutils.widgets.text("source_table", "bfsi_catalog.silver.customers", "Source table")
 dbutils.widgets.text("target_table", "bfsi_catalog.quarantine.customers", "Target table")
 dbutils.widgets.text("quarantine_threshold", "40", "Quarantine threshold (points)")
 
 config = QuarantineConfig.from_widgets()
-logger_py.info(f"Configuration loaded: {config}")
 
 # Severity → rank (used to compute the max severity of matched rules)
 SEVERITY_RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
@@ -111,7 +100,6 @@ def scol(df: DataFrame, name: str):
     """
     return F.col(name) if name in df.columns else F.lit(None)
 
-
 def has(df: DataFrame, *names: str) -> bool:
     """True only if every named column is present in ``df``."""
     return all(n in df.columns for n in names)
@@ -127,7 +115,6 @@ def has(df: DataFrame, *names: str) -> bool:
 # COMMAND ----------
 
 EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-
 
 def build_rules(config: QuarantineConfig):
     """Return the ordered list of customer quarantine rules."""
@@ -213,7 +200,6 @@ def build_rules(config: QuarantineConfig):
         ),
     ]
 
-
 rules = build_rules(config)
 
 # Report which rules are active vs. dormant given the current source schema
@@ -290,20 +276,12 @@ def apply_quarantine_rules(df: DataFrame, rules: list, config: QuarantineConfig)
 
     return scored
 
-
 # COMMAND ----------
 
 # MAGIC %md
 # MAGIC ## Run
 
 # COMMAND ----------
-
-logger.log_start(
-    job_name="Gold: Customer Quarantine Rules Engine",
-    table_name=config.target_table,
-    expected_records=100,  # varies with silver.customers volume
-    sla_seconds=1800,
-)
 
 try:
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {config.target_schema}")
@@ -313,25 +291,20 @@ try:
         if spark.catalog.tableExists(config.target_table) else 0
     )
 
-    logger.log_progress("Reading silver.customers (is_current)")
     src = spark.read.table(config.source_table)
     if "is_current" in src.columns:
         src = src.filter(F.col("is_current") == True)  # noqa: E712
     src_count = src.count()
-    logger.log_progress("Customers read", src_count)
 
     # Report active vs dormant rules for visibility
     for r in rules:
         # A rule is "dormant" only if it references NO available column at all.
         # We can't introspect the lambda, so report by known column dependency map.
         pass
-    logger.log_progress("Applying 10 quarantine rules")
     scored = apply_quarantine_rules(src, rules, config)
 
     quarantined = scored.filter(F.col("is_quarantined")).count()
-    logger.log_progress("Records flagged for quarantine", quarantined)
 
-    logger.log_progress("Writing scored table", scored.count())
     scored.write \
         .mode("overwrite") \
         .format("delta") \
@@ -340,10 +313,8 @@ try:
         .saveAsTable(config.target_table)
 
     table_after = spark.sql(f"SELECT COUNT(*) AS c FROM {config.target_table}").collect()[0]["c"]
-    logger.log_success(records_processed=scored.count(), table_before=table_before, table_after=table_after)
 
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 
 # COMMAND ----------

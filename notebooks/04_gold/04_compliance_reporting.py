@@ -9,22 +9,13 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, col, count, sum, when, uuid
 
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
-
-logger.log_start(
-    job_name="Gold: Compliance Reporting (SAR)",
     table_name="bfsi_catalog.gold.compliance_sar",
     expected_records=100,  # Varies
     sla_seconds=1800
@@ -33,16 +24,13 @@ logger.log_start(
 try:
     table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.compliance_sar").collect()[0]['cnt']
     
-    logger.log_progress("Reading high-value transactions")
     df_high_value = spark.sql("""
         SELECT * FROM bfsi_catalog.silver.transactions
         WHERE amount > 10000
           AND transaction_date >= date_add(current_date(), -30)
     """)
     
-    logger.log_progress("High-value transactions found", df_high_value.count())
     
-    logger.log_progress("Identifying suspicious patterns")
     sar_records = df_high_value \
         .groupBy("customer_id") \
         .agg(count("*").alias("transaction_count"), sum("amount").alias("total_amount")) \
@@ -53,9 +41,7 @@ try:
         .withColumn("investigation_status", lit("New"))
     
     sar_count = sar_records.count()
-    logger.log_progress(f"SAR records created: {sar_count}")
     
-    logger.log_progress("Writing SARs to gold", sar_records.count())
     sar_records.write \
         .mode("append") \
         .format("delta") \
@@ -64,14 +50,10 @@ try:
     
     table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.compliance_sar").collect()[0]['cnt']
     
-    logger.log_success(records_processed=sar_records.count(), table_before=table_before, table_after=table_after)
     
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_compliance")
 
 # COMMAND ----------
 
@@ -94,8 +76,6 @@ config = ComplianceConfig()
 customers = spark.read.table(config.source_customers).filter(F.col("is_current") == True)
 transactions = spark.read.table(config.source_transactions)
 policies = spark.read.table(config.source_policies)
-
-logger.info(f"✅ Read {customers.count()} customers")
 
 # COMMAND ----------
 
@@ -192,8 +172,6 @@ sar_final.write \
     .option("mergeSchema", "true") \
     .partitionBy("sar_date") \
     .saveAsTable(config.target_sar_table)
-
-logger.info(f"✅ Created {sar_final.count()} SAR records")
 
 # COMMAND ----------
 

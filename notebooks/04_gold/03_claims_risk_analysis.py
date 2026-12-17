@@ -15,60 +15,38 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, col, count, sum, avg, when
-
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
-
-logger.log_start(
-    job_name="Gold: Claims Risk Analysis",
-    table_name="bfsi_catalog.gold.claims_risk_analysis",
-    expected_records=600,
-    sla_seconds=1800
-)
 
 try:
     table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.claims_risk_analysis").collect()[0]['cnt']
     
-    logger.log_progress("Reading claims (last 12 months)")
     df = spark.sql("""
         SELECT * FROM bfsi_catalog.silver.claims
         WHERE claim_date >= date_add(current_date(), -365)
     """)
     
-    logger.log_progress("Claims loaded", df.count())
     
-    logger.log_progress("Calculating claim ratios")
     df = df.withColumn("claim_risk_level",
                       when(col("claim_to_premium_ratio") > 2.0, "CRITICAL")
                       .when(col("claim_to_premium_ratio") > 1.0, "HIGH")
                       .when(col("claim_to_premium_ratio") > 0.5, "MEDIUM")
                       .otherwise("LOW"))
     
-    logger.log_progress("Counting high-risk claims")
     high_risk = df.filter(col("claim_risk_level").isin("HIGH", "CRITICAL")).count()
-    logger.log_progress(f"High/Critical risk claims: {high_risk}")
     
-    logger.log_progress("Adding recommendations")
     df = df.withColumn("recommendation",
                       when(col("claim_risk_level") == "CRITICAL", "Immediate Investigation")
                       .when(col("claim_risk_level") == "HIGH", "Flag for Review")
                       .when(col("claim_risk_level") == "MEDIUM", "Monitor")
                       .otherwise("Normal Processing"))
     
-    logger.log_progress("Validating data", df.count())
     assert df.filter(col("claim_id").isNull()).count() == 0, "NULL claim_id"
     
-    logger.log_progress("Writing to gold", df.count())
     df.write \
         .mode("overwrite") \
         .format("delta") \
@@ -77,14 +55,10 @@ try:
     
     table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.claims_risk_analysis").collect()[0]['cnt']
     
-    logger.log_success(records_processed=df.count(), table_before=table_before, table_after=table_after)
     
 except Exception as e:
-    logger.log_failure(str(e))
     raise
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_claims_risk")
 
 # COMMAND ----------
 
@@ -103,8 +77,6 @@ config = ClaimsRiskConfig()
 claims = spark.read.table(config.source_claims)
 policies = spark.read.table(config.source_policies)
 providers = spark.read.table(config.source_providers)
-
-logger.info(f"✅ Read {claims.count()} claims")
 
 # COMMAND ----------
 

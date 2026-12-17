@@ -1,0 +1,18 @@
+# BFSI data paths
+# Change raw_base_path or raw_paths to read raw data from another location.
+
+raw_base_path: /Volumes/bfsi_catalog/default/bfsi_volume/raw
+
+bronze_base_path: /Volumes/bfsi_catalog/default/bfsi_volume/bronze
+silver_base_path: /Volumes/bfsi_catalog/default/bfsi_volume/silver
+gold_base_path: /Volumes/bfsi_catalog/default/bfsi_volume/gold
+quarantine_base_path: /Volumes/bfsi_catalog/default/bfsi_volume/quarantine
+
+raw_paths:
+  customers: /Volumes/bfsi_catalog/default/bfsi_volume/raw/customers/
+  accounts: /Volumes/bfsi_catalog/default/bfsi_volume/raw/accounts/
+  transactions: /Volumes/bfsi_catalog/default/bfsi_volume/raw/transactions/
+  policies: /Volumes/bfsi_catalog/default/bfsi_volume/raw/policies/
+  claims: /Volumes/bfsi_catalog/default/bfsi_volume/raw/claims/
+  providers: /Volumes/bfsi_catalog/default/bfsi_volume/raw/providers/
+  events: /Volumes/bfsi_catalog/default/bfsi_volume/raw/events/

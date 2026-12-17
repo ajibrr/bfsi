@@ -1,27 +1,19 @@
 # Databricks notebook source
 import json
-# logging via AuditLogger
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-# MAGIC %run ../05_utilities/logging_framework
 
 spark = SparkSession.builder.getOrCreate()
-logger = AuditLogger(
-    spark=spark,
-    notebook_path=dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
-)
 
 # COMMAND ----------
 
 from pyspark.sql.types import DateType, StringType, StructField, StructType
 
-
-
 @dataclass
 class BronzeConfig:
-    source_path: str = "/data/raw/providers/"
+    source_path: str = "/Volumes/bfsi_catalog/default/bfsi_volume/raw/providers/"
     target_table: str = "bronze.raw_providers"
     source_format: str = "auto"
     source_system: str = "provider_registry_v1"
@@ -36,14 +28,28 @@ class BronzeConfig:
         else:
             return f"{entity}_*.csv"
 
-dbutils.widgets.text("source_path", "/data/raw/providers/", "Source path")
+dbutils.widgets.text("source_path", "/Volumes/bfsi_catalog/default/bfsi_volume/raw/providers/", "Source path")
+dbutils.widgets.text("config_path", "", "Config path (optional)")
 dbutils.widgets.text("target_table", "bronze.raw_providers", "Target table")
 dbutils.widgets.text("source_format", "auto", "Source format")
 dbutils.widgets.text("source_system", "provider_registry_v1", "Source system")
 dbutils.widgets.text("read_date", "", "Read date (YYYYMMDD, blank = all files)")
 
+_source_path = dbutils.widgets.get("source_path").strip()
+_config_path = dbutils.widgets.get("config_path").strip()
+if _config_path:
+    try:
+        import yaml
+        with open(_config_path) as _f:
+            _path_cfg = yaml.safe_load(_f) or {}
+        _resolved = (_path_cfg.get("raw_paths") or {}).get("providers")
+        if _resolved:
+            _source_path = _resolved
+    except Exception:
+        pass
+
 config = BronzeConfig(
-    source_path=dbutils.widgets.get("source_path").strip(),
+    source_path=_source_path,
     target_table=dbutils.widgets.get("target_table").strip(),
     source_format=dbutils.widgets.get("source_format").strip().lower(),
     source_system=dbutils.widgets.get("source_system").strip(),
@@ -56,7 +62,6 @@ PROVIDER_SCHEMA = StructType([
     StructField("risk_rating", StringType(), False),
     StructField("contact_email", StringType(), True),
 ])
-
 
 # COMMAND ----------
 
@@ -86,12 +91,10 @@ def list_matching_files(base_path: str, pattern: str) -> list:
         matching = [f for f in all_files
                    if not f.name.startswith(("_", ".")) and pattern.replace("*", "") in f.name]
         if len(matching) > 1:
-            logger.warning(f"⚠️  Found {len(matching)} matching files: {[f.name for f in matching]}")
         elif len(matching) == 0:
             raise FileNotFoundError(f"No files matching pattern: {pattern}")
         return matching
     except Exception as e:
-        logger.error(f"Failed to list files: {str(e)}")
         raise
 
 # COMMAND ----------
@@ -112,7 +115,6 @@ if resolved_format == "csv":
 
 df = reader.format(resolved_format).load(full_path)
 row_count = df.count()
-logger.info(f"✅ Read {row_count} records (REFERENCE TABLE)")
 
 enriched_df = df \
     .withColumn("load_timestamp", F.current_timestamp()) \
@@ -131,10 +133,7 @@ try:
         .option("mergeSchema", "true") \
         .option("txnAppId", "bronze_ingest_providers") \
         .saveAsTable(config.target_table)
-
-    logger.info(f"✅ Written {row_count} records")
 except Exception as e:
-    logger.error(f"Write failed: {str(e)}")
     raise
 
 summary = {"target_table": config.target_table,

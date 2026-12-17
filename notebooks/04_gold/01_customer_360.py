@@ -21,19 +21,15 @@
 # COMMAND ----------
 
 import json
-import logging
 from datetime import date, datetime
 from dataclasses import dataclass
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import DecimalType, IntegerType, StringType
-# MAGIC %run ../05_utilities/logging_framework
 
 from pyspark.sql.functions import current_timestamp, col, sum, avg, count, max, lit
 
 spark = SparkSession.builder.getOrCreate()
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("gold_customer_360")
 
 # COMMAND ----------
 
@@ -65,8 +61,6 @@ config = Customer360Config(
     ).date()
 )
 
-logger.info(f"Configuration loaded for {config.reporting_date}")
-
 # COMMAND ----------
 
 # MAGIC %md
@@ -80,8 +74,6 @@ accounts = spark.read.table(config.source_accounts)
 transactions = spark.read.table(config.source_transactions)
 policies = spark.read.table(config.source_policies)
 claims = spark.read.table(config.source_claims)
-
-logger.info(f"✅ Read {customers.count()} current customers")
 
 # COMMAND ----------
 
@@ -356,8 +348,6 @@ result = result.join(product_diversity.select("customer_id", *[f"kpi_{i:02d}_*" 
 result = result.withColumn("reporting_date", F.lit(config.reporting_date))
 result = result.withColumn("dbt_loaded_at", F.current_timestamp())
 result = result.withColumn("dbt_updated_at", F.current_timestamp())
-
-logger.info(f"✅ Built 25+ KPIs for {result.count()} customers")
 
 # COMMAND ----------
 
