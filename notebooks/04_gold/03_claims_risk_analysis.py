@@ -22,42 +22,6 @@ from pyspark.sql import functions as F
 
 from pyspark.sql.functions import current_timestamp, col, count, sum, avg, when
 
-try:
-    table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.claims_risk_analysis").collect()[0]['cnt']
-    
-    df = spark.sql("""
-        SELECT * FROM bfsi_catalog.silver.claims
-        WHERE claim_date >= date_add(current_date(), -365)
-    """)
-    
-    
-    df = df.withColumn("claim_risk_level",
-                      when(col("claim_to_premium_ratio") > 2.0, "CRITICAL")
-                      .when(col("claim_to_premium_ratio") > 1.0, "HIGH")
-                      .when(col("claim_to_premium_ratio") > 0.5, "MEDIUM")
-                      .otherwise("LOW"))
-    
-    high_risk = df.filter(col("claim_risk_level").isin("HIGH", "CRITICAL")).count()
-    
-    df = df.withColumn("recommendation",
-                      when(col("claim_risk_level") == "CRITICAL", "Immediate Investigation")
-                      .when(col("claim_risk_level") == "HIGH", "Flag for Review")
-                      .when(col("claim_risk_level") == "MEDIUM", "Monitor")
-                      .otherwise("Normal Processing"))
-    
-    assert df.filter(col("claim_id").isNull()).count() == 0, "NULL claim_id"
-    
-    df.write \
-        .mode("overwrite") \
-        .format("delta") \
-        .option("mergeSchema", "true") \
-        .saveAsTable("bfsi_catalog.gold.claims_risk_analysis")
-    
-    table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.claims_risk_analysis").collect()[0]['cnt']
-    
-    
-except Exception as e:
-    raise
 spark = SparkSession.builder.getOrCreate()
 spark.sql("USE CATALOG bfsi_catalog")
 

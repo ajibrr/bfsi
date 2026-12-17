@@ -12,45 +12,8 @@ from datetime import date, datetime
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-from pyspark.sql.functions import current_timestamp, lit
+from pyspark.sql.functions import current_timestamp, lit, col
 
-try:
-    table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.cost_optimization_metrics").collect()[0]['cnt']
-    
-    
-    tables_to_analyze = [
-        "bfsi_catalog.bronze.raw_customers",
-        "bfsi_catalog.silver.customers",
-        "bfsi_catalog.gold.customer_360_master"
-    ]
-    
-    metrics = []
-    for table in tables_to_analyze:
-        try:
-            size_bytes = spark.sql(f"DESCRIBE EXTENDED {table}").filter(col("col_name") == "Location").collect()
-            metrics.append({
-                "table_name": table,
-                "analysis_type": "storage_size",
-                "estimated_cost_usd": 0.02,
-                "optimization_recommendation": "Z-ORDER by customer_id"
-            })
-        except Exception as ex:
-            pass
-    
-    df_cost = spark.createDataFrame(metrics)
-    df_cost = df_cost.withColumn("analysis_date", current_date())
-    
-    df_cost.write \
-        .mode("append") \
-        .format("delta") \
-        .option("mergeSchema", "true") \
-        .saveAsTable("bfsi_catalog.gold.cost_optimization_metrics")
-    
-    table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.cost_optimization_metrics").collect()[0]['cnt']
-    
-    
-except Exception as e:
-    raise
 spark = SparkSession.builder.getOrCreate()
 spark.sql("USE CATALOG bfsi_catalog")
 

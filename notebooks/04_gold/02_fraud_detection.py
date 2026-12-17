@@ -23,55 +23,6 @@ from pyspark.sql import functions as F
 
 from pyspark.sql.functions import current_timestamp, col, sum, avg, stddev, when
 
-try:
-    table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.fraud_candidates").collect()[0]['cnt']
-    
-    df = spark.sql("""
-        SELECT * FROM bfsi_catalog.silver.transactions
-        WHERE transaction_date >= date_add(current_date(), -30)
-    """)
-    
-    
-    # Velocity: transactions per 24h per account
-    df_velocity = spark.sql("""
-        SELECT account_id, 
-               DATE(transaction_date) as txn_date,
-               COUNT(*) as daily_txns
-        FROM bfsi_catalog.silver.transactions
-        WHERE transaction_date >= date_add(current_date(), -30)
-        GROUP BY account_id, DATE(transaction_date)
-    """)
-    
-    # Amount: deviation from 90-day average
-    df_amount = spark.sql("""
-        SELECT account_id,
-               AVG(amount) as avg_amount,
-               STDDEV(amount) as stddev_amount
-        FROM bfsi_catalog.silver.transactions
-        WHERE transaction_date >= date_add(current_date(), -90)
-        GROUP BY account_id
-    """)
-    
-    df_scored = df.join(df_amount, on="account_id", how="left") \
-                  .withColumn("fraud_probability", 
-                             (when(col("amount") > col("avg_amount") + (col("stddev_amount") * 2), 0.5)
-                              .otherwise(0.0)))
-    
-    df_flagged = df_scored.withColumn("fraud_flag", when(col("fraud_probability") > 0.6, True).otherwise(False))
-    
-    fraud_count = df_flagged.filter(col("fraud_flag") == True).count()
-    
-    df_flagged.write \
-        .mode("overwrite") \
-        .format("delta") \
-        .option("mergeSchema", "true") \
-        .saveAsTable("bfsi_catalog.gold.fraud_candidates")
-    
-    table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.fraud_candidates").collect()[0]['cnt']
-    
-    
-except Exception as e:
-    raise
 spark = SparkSession.builder.getOrCreate()
 spark.sql("USE CATALOG bfsi_catalog")
 

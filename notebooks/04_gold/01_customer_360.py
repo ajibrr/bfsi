@@ -230,6 +230,9 @@ claims_metrics = claims.groupBy("customer_id").agg(
 # Join with premiums to calculate ratios
 claims_with_premium = claims_metrics.join(policy_metrics, "customer_id", "left")
 
+if "kpi_16_claim_to_premium_ratio" in claims_with_premium.columns:
+    claims_with_premium = claims_with_premium.drop("kpi_16_claim_to_premium_ratio")
+
 claims_metrics = claims_with_premium.withColumn(
     "kpi_16_claim_to_premium_ratio",
     F.when(
@@ -356,7 +359,7 @@ kpi_fin = [c for c in financial.columns if c.startswith("kpi_")]
 result = result.join(financial.select("customer_id", *kpi_fin), "customer_id", "left")
 kpi_cl = [c for c in claims_metrics.columns if c.startswith("kpi_")]
 result = result.join(claims_metrics.select("customer_id", *kpi_cl), "customer_id", "left")
-kpi_rs = [c for c in risk_scoring.columns if c.startswith("kpi_")]
+kpi_rs = [c for c in risk_scoring.columns if c.startswith("kpi_") and c not in result.columns]
 result = result.join(risk_scoring.select("customer_id", *kpi_rs), "customer_id", "left")
 kpi_pd = [c for c in product_diversity.columns if c.startswith("kpi_")]
 result = result.join(product_diversity.select("customer_id", *kpi_pd), "customer_id", "left")

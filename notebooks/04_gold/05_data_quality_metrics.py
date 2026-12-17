@@ -18,54 +18,6 @@ from pyspark.sql import functions as F
 
 from pyspark.sql.functions import current_timestamp, col, count, when, lit
 
-try:
-    table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.quality_metrics").collect()[0]['cnt']
-    
-    
-    # Check 1: Customers
-    cust_count = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.customers").collect()[0]['cnt']
-    cust_nulls = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.customers WHERE customer_id IS NULL").collect()[0]['cnt']
-    
-    # Check 2: Accounts
-    acct_count = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.accounts").collect()[0]['cnt']
-    
-    # Check 3: Transactions
-    txn_count = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.silver.transactions").collect()[0]['cnt']
-    
-    
-    quality_data = [
-        {
-            "table_name": "silver.customers",
-            "check_type": "null_check",
-            "rows_checked": cust_count,
-            "violations": cust_nulls,
-            "quality_score": 100 - (cust_nulls / max(cust_count, 1) * 100),
-            "status": "PASS" if cust_nulls == 0 else "FAIL"
-        },
-        {
-            "table_name": "silver.accounts",
-            "check_type": "row_count",
-            "rows_checked": acct_count,
-            "violations": 0 if acct_count > 0 else 1,
-            "quality_score": 100 if acct_count > 0 else 0,
-            "status": "PASS" if acct_count > 0 else "FAIL"
-        }
-    ]
-    
-    df_quality = spark.createDataFrame(quality_data)
-    df_quality = df_quality.withColumn("check_date", current_date())
-    
-    df_quality.write \
-        .mode("append") \
-        .format("delta") \
-        .option("mergeSchema", "true") \
-        .saveAsTable("bfsi_catalog.gold.quality_metrics")
-    
-    table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.quality_metrics").collect()[0]['cnt']
-    
-    
-except Exception as e:
-    raise
 spark = SparkSession.builder.getOrCreate()
 spark.sql("USE CATALOG bfsi_catalog")
 

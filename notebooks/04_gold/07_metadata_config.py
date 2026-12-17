@@ -14,48 +14,6 @@ from pyspark.sql import functions as F
 
 from pyspark.sql.functions import current_timestamp, lit
 
-try:
-    table_before = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.metadata_config").collect()[0]['cnt']
-    
-    
-    metadata = [
-        {
-            "source_name": "customers",
-            "source_type": "CSV",
-            "target_schema": "bronze",
-            "target_table": "raw_customers",
-            "load_type": "FULL",
-            "frequency": "daily",
-            "sla_minutes": 30,
-            "status": "Active"
-        },
-        {
-            "source_name": "accounts",
-            "source_type": "CSV",
-            "target_schema": "bronze",
-            "target_table": "raw_accounts",
-            "load_type": "FULL",
-            "frequency": "daily",
-            "sla_minutes": 30,
-            "status": "Active"
-        },
-        # ... add more entries
-    ]
-    
-    df_metadata = spark.createDataFrame(metadata)
-    df_metadata = df_metadata.withColumn("updated_at", current_timestamp())
-    
-    df_metadata.write \
-        .mode("overwrite") \
-        .format("delta") \
-        .option("mergeSchema", "true") \
-        .saveAsTable("bfsi_catalog.gold.metadata_config")
-    
-    table_after = spark.sql("SELECT COUNT(*) as cnt FROM bfsi_catalog.gold.metadata_config").collect()[0]['cnt']
-    
-    
-except Exception as e:
-    raise
 spark = SparkSession.builder.getOrCreate()
 spark.sql("USE CATALOG bfsi_catalog")
 
